@@ -1,0 +1,44 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REY AM TO CAPCUT</title>
+<style>
+body{background:#101018;color:white;font-family:Arial;padding:20px}
+h1{color:#65a5ff}
+.box{background:#20202b;padding:18px;border-radius:15px;margin-top:20px}
+button{width:100%;padding:15px;background:#3478f6;color:white;border:0;border-radius:10px;margin-top:15px;font-size:16px}
+input{width:100%;margin-top:15px}
+</style>
+</head>
+<body>
+<h1>REY AM TO CAPCUT</h1>
+<p>Alight Motion XML Converter</p>
+<div class="box">
+<h3>Pilih XML Alight Motion</h3>
+<input type="file" id="xml" accept=".xml">
+<button onclick="analyze()">ANALISIS XML</button>
+<div id="result"></div>
+</div>
+<script>
+function analyze(){
+const file=document.getElementById("xml").files[0];
+const result=document.getElementById("result");
+if(!file){result.innerText="Pilih file XML terlebih dahulu.";return;}
+const reader=new FileReader();
+reader.onload=function(){
+const doc=new DOMParser().parseFromString(reader.result,"text/xml");
+if(doc.querySelector("parsererror")){result.innerText="XML tidak valid.";return;}
+const tags=[...doc.getElementsByTagName("*")];
+result.innerText="File: "+file.name+
+"\nUkuran: "+file.size+" byte"+
+"\nJumlah elemen XML: "+tags.length+
+"\nXML berhasil dibaca.";
+};
+reader.readAsText(file);
+}
+</script>
+</body>
+</html>
