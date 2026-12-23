@@ -206,7 +206,45 @@ document.getElementById("analyze").addEventListener("click",async()=>{
  }
 });
 
-downloadButton.addEventListener("click",()=>{
+
+downloadButton.addEventListener("click",async()=>{
+ if(!output){
+  alert("Belum ada data JSON!");
+  return;
+ }
+
+ try{
+  const json=JSON.stringify(output,null,2);
+  const file=new File(
+   [json],
+   "REY-AM-INTERMEDIATE.json",
+   {type:"application/json"}
+  );
+
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+   await navigator.share({
+    files:[file],
+    title:"REY AM TO CAPCUT",
+    text:"Hasil ekstraksi XML Alight Motion"
+   });
+  }else{
+   const blob=new Blob([json],{type:"application/json"});
+   const url=URL.createObjectURL(blob);
+   const a=document.createElement("a");
+   a.href=url;
+   a.download="REY-AM-INTERMEDIATE.json";
+   document.body.appendChild(a);
+   a.click();
+   a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),3000);
+  }
+ }catch(error){
+  if(error.name!=="AbortError"){
+   alert("Gagal ekspor: "+error.message);
+  }
+ }
+});
+
  if(!output)return;
 
  const blob=new Blob(
