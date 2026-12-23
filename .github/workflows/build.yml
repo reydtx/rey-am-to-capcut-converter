@@ -26,17 +26,20 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install Capacitor
-        run: |
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7
+      - name: Install dependencies
+        run: npm install
 
       - name: Prepare app
         run: |
           mkdir -p www
           cp index.html www/index.html
+          npm run build
 
       - name: Create Android project
         run: npx cap add android
+
+      - name: Sync plugins
+        run: npx cap sync android
 
       - name: Build APK
         run: |
