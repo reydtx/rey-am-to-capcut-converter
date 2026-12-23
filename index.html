@@ -7,37 +7,18 @@
 <title>REY AM TO CAPCUT</title>
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;padding:20px;background:#080b12;color:white;
- font-family:Arial,sans-serif
-}
+body{margin:0;padding:20px;background:#080b12;color:white;font-family:Arial,sans-serif}
 .container{max-width:600px;margin:auto}
-h1{color:#55eaff;text-align:center;font-size:25px}
+h1{text-align:center;color:#55eaff;font-size:25px}
 .sub{text-align:center;color:#aaa;font-size:13px}
-.panel{
- background:#151c29;border:1px solid #29364a;
- border-radius:14px;padding:18px;margin-top:18px
-}
-h3{margin-top:0;color:#55eaff}
-input[type=file]{
- display:block;width:100%;padding:13px;
- background:#222e40;border-radius:9px;color:white;
- margin:12px 0
-}
-button{
- width:100%;padding:14px;border:0;border-radius:9px;
- background:#00c8df;color:#071018;font-weight:bold;
- font-size:15px;margin-top:10px
-}
+.panel{background:#151c29;border:1px solid #29364a;border-radius:14px;padding:18px;margin-top:18px}
+h3{color:#55eaff;margin-top:0}
+input[type=file]{display:block;width:100%;padding:13px;background:#222e40;border-radius:9px;color:white;margin:12px 0}
+button{width:100%;padding:14px;border:0;border-radius:9px;background:#00c8df;color:#071018;font-weight:bold;font-size:15px;margin-top:10px}
 button:disabled{opacity:.4}
 .info{color:#aaa;font-size:13px;overflow-wrap:anywhere}
-.result{
- display:grid;grid-template-columns:1fr 1fr;gap:10px
-}
-.stat{
- background:#222e40;padding:15px;border-radius:10px;
- text-align:center
-}
+.result{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#222e40;padding:15px;border-radius:10px;text-align:center}
 .number{font-size:25px;font-weight:bold;color:#55eaff}
 .stat small{color:#bbb}
 #status{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -45,7 +26,6 @@ button:disabled{opacity:.4}
 </head>
 <body>
 <div class="container">
-
 <h1>REY AM TO CAPCUT</h1>
 <p class="sub">ALIGHT MOTION XML EXTRACTOR</p>
 
@@ -68,198 +48,13 @@ button:disabled{opacity:.4}
 </div>
 
 <div class="panel">
-<h3>03. SIMPAN DATA</h3>
-<p class="info">Simpan hasil ekstraksi XML sebagai data perantara JSON.</p>
+<h3>03. SIMPAN DATA JSON</h3>
+<p class="info">Simpan hasil ekstraksi ke penyimpanan dokumen aplikasi.</p>
 <button id="download" disabled>SIMPAN DATA JSON</button>
+<p class="info" id="saveStatus"></p>
+</div>
 </div>
 
-</div>
-
-<script>
-const fileInput=document.getElementById("xml");
-const filename=document.getElementById("filename");
-const analyzeButton=document.getElementById("analyze");
-const downloadButton=document.getElementById("download");
-const status=document.getElementById("status");
-
-let selectedFile=null;
-let output=null;
-
-fileInput.addEventListener("change",()=>{
- selectedFile=fileInput.files && fileInput.files.length
-  ?fileInput.files[0]:null;
-
- output=null;
- downloadButton.disabled=true;
-
- if(selectedFile){
-  filename.textContent="File: "+selectedFile.name+
-   " ("+(selectedFile.size/1024).toFixed(1)+" KB)";
-  analyzeButton.disabled=false;
-  status.textContent="File berhasil dipilih. Tekan ANALISIS XML.";
- }else{
-  filename.textContent="Belum ada file dipilih.";
-  analyzeButton.disabled=true;
-  status.textContent="Menunggu file XML...";
- }
-});
-
-function getChildren(element,name){
- return Array.from(element.children).filter(
-  child=>child.tagName.toLowerCase()===name
- );
-}
-
-function serializeElement(element){
- const result={
-  tag:element.tagName,
-  attributes:{},
-  text:element.textContent.trim(),
-  children:[]
- };
-
- Array.from(element.attributes).forEach(attr=>{
-  result.attributes[attr.name]=attr.value;
- });
-
- result.children=Array.from(element.children).map(
-  child=>serializeElement(child)
- );
-
- return result;
-}
-
-analyzeButton.addEventListener("click",async()=>{
- if(!selectedFile){
-  status.textContent="Pilih file XML terlebih dahulu.";
-  return;
- }
-
- try{
-  status.textContent="Sedang membaca XML...";
-  analyzeButton.disabled=true;
-  downloadButton.disabled=true;
-
-  const xmlText=await selectedFile.text();
-  const parser=new DOMParser();
-  const doc=parser.parseFromString(xmlText,"application/xml");
-
-  if(doc.querySelector("parsererror")){
-   throw new Error("Format XML tidak valid atau rusak.");
-  }
-
-  const root=doc.documentElement;
-
-  const shapes=Array.from(
-   doc.getElementsByTagName("shape")
-  );
-
-  const mediaElements=Array.from(
-   doc.getElementsByTagName("media")
-  );
-
-  const keyframes=Array.from(
-   doc.getElementsByTagName("kf")
-  );
-
-  const effects=Array.from(
-   doc.getElementsByTagName("effect")
-  );
-
-  const objects=shapes.map((shape,index)=>({
-   index:index+1,
-   id:shape.getAttribute("id"),
-   name:shape.getAttribute("name"),
-   startTime:shape.getAttribute("startTime"),
-   endTime:shape.getAttribute("endTime"),
-   data:serializeElement(shape)
-  }));
-
-  const media=mediaElements.map(item=>serializeElement(item));
-
-  const effectCounts={};
-  effects.forEach(effect=>{
-   const name=effect.getAttribute("name")||
-    effect.getAttribute("type")||"Tidak diketahui";
-   effectCounts[name]=(effectCounts[name]||0)+1;
-  });
-
-  output={
-   format:"REY_AM_INTERMEDIATE_V1",
-   fileName:selectedFile.name,
-   project:{
-    title:root.getAttribute("title"),
-    width:root.getAttribute("width"),
-    height:root.getAttribute("height"),
-    fps:root.getAttribute("fps"),
-    totalTime:root.getAttribute("totalTime"),
-    background:root.getAttribute("bgcolor"),
-    alightMotionVersion:root.getAttribute("am")
-   },
-   summary:{
-    objects:shapes.length,
-    keyframes:keyframes.length,
-    effects:effects.length,
-    media:mediaElements.length
-   },
-   objects:objects,
-   media:media,
-   effectCounts:effectCounts,
-   originalXML:xmlText
-  };
-
-  document.getElementById("objects").textContent=shapes.length;
-  document.getElementById("keyframes").textContent=keyframes.length;
-  document.getElementById("effects").textContent=effects.length;
-  document.getElementById("media").textContent=mediaElements.length;
-
-  downloadButton.disabled=false;
-  status.textContent="BERHASIL! XML sudah dibaca dan datanya masuk ke aplikasi.";
- }catch(error){
-  output=null;
-  status.textContent="GAGAL: "+error.message;
- }finally{
-  analyzeButton.disabled=!selectedFile;
- }
-});
-
-downloadButton.addEventListener("click",async()=>{
- if(!output){
-  alert("Analisis XML terlebih dahulu!");
-  return;
- }
-
- const json=JSON.stringify(output,null,2);
- const file=new File(
-  [json],
-  "REY-AM-INTERMEDIATE.json",
-  {type:"application/json"}
- );
-
- try{
-  if(navigator.canShare&&navigator.canShare({files:[file]})){
-   await navigator.share({
-    files:[file],
-    title:"REY AM TO CAPCUT",
-    text:"Data hasil ekstraksi XML"
-   });
-  }else{
-   const blob=new Blob([json],{type:"application/json"});
-   const url=URL.createObjectURL(blob);
-   const a=document.createElement("a");
-   a.href=url;
-   a.download="REY-AM-INTERMEDIATE.json";
-   document.body.appendChild(a);
-   a.click();
-   a.remove();
-   setTimeout(()=>URL.revokeObjectURL(url),3000);
-  }
- }catch(error){
-  if(error.name!=="AbortError"){
-   status.textContent="Gagal menyimpan: "+error.message;
-  }
- }
-});
-</script>
+<script src="app.js"></script>
 </body>
 </html>
