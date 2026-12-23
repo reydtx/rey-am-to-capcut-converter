@@ -10,35 +10,45 @@ body{background:#101018;color:white;font-family:Arial;padding:20px}
 h1{color:#65a5ff}
 .box{background:#20202b;padding:18px;border-radius:15px;margin-top:20px}
 button{width:100%;padding:15px;background:#3478f6;color:white;border:0;border-radius:10px;margin-top:15px;font-size:16px}
-input{width:100%;margin-top:15px}
+input{display:block;width:100%;margin-top:15px;color:white}
+#result{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <h1>REY AM TO CAPCUT</h1>
-<p>Alight Motion XML Converter</p>
+<p>Alight Motion XML Analyzer</p>
 <div class="box">
-<h3>Pilih XML Alight Motion</h3>
-<input type="file" id="xml" accept=".xml">
-<button onclick="analyze()">ANALISIS XML</button>
+<h3>1. Pilih file XML</h3>
+<input type="file" id="xml">
+<div id="status">Belum ada file.</div>
+<button id="analyze">ANALISIS XML</button>
 <div id="result"></div>
 </div>
 <script>
-function analyze(){
-const file=document.getElementById("xml").files[0];
+let selectedFile=null;
+document.getElementById("xml").addEventListener("change",function(){
+selectedFile=this.files[0]||null;
+document.getElementById("status").textContent=
+selectedFile?"File dipilih: "+selectedFile.name:"Belum ada file.";
+});
+document.getElementById("analyze").addEventListener("click",async function(){
 const result=document.getElementById("result");
-if(!file){result.innerText="Pilih file XML terlebih dahulu.";return;}
-const reader=new FileReader();
-reader.onload=function(){
-const doc=new DOMParser().parseFromString(reader.result,"text/xml");
-if(doc.querySelector("parsererror")){result.innerText="XML tidak valid.";return;}
+if(!selectedFile){result.textContent="Pilih file terlebih dahulu.";return;}
+try{
+const content=await selectedFile.text();
+const doc=new DOMParser().parseFromString(content,"application/xml");
+if(doc.querySelector("parsererror"))throw new Error("XML tidak valid.");
 const tags=[...doc.getElementsByTagName("*")];
-result.innerText="File: "+file.name+
-"\nUkuran: "+file.size+" byte"+
-"\nJumlah elemen XML: "+tags.length+
-"\nXML berhasil dibaca.";
-};
-reader.readAsText(file);
-}
+const count=name=>tags.filter(x=>x.localName.toLowerCase()===name).length;
+result.textContent=
+"BERHASIL DIBACA!\n"+
+"Nama: "+selectedFile.name+"\n"+
+"Layer: "+count("layer")+"\n"+
+"Keyframe: "+count("keyframe")+"\n"+
+"Effect: "+count("effect")+"\n"+
+"Ukuran: "+selectedFile.size+" byte";
+}catch(e){result.textContent="Gagal: "+e.message;}
+});
 </script>
 </body>
 </html>
