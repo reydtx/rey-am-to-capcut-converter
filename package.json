@@ -3,11 +3,16 @@
   "name": "rey-am-to-capcut-converter",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "build": "esbuild app.js --bundle --format=iife --outfile=www/app.js"
+  },
   "dependencies": {
     "@capacitor/core": "^7.4.3",
+    "@capacitor/android": "^7.4.3",
     "@capacitor/filesystem": "^7.1.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.4.3"
+    "@capacitor/cli": "^7.4.3",
+    "esbuild": "^0.25.0"
   }
 }
