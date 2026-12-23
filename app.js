@@ -2,6 +2,7 @@
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { convertAMProject } from "./converter.js";
 import { buildCapCutDraft } from "./capcut-draft.js";
+import JSZip from "jszip";
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,8 +16,40 @@ const status = $("status");
 const saveStatus = $("saveStatus");
 
 let selectedFile = null;
+let selectedPhotos = [];
 let output = null;
 let convertedOutput = null;
+
+const photoInput = document.createElement("input");
+photoInput.type = "file";
+photoInput.accept = "image/*";
+photoInput.multiple = true;
+photoInput.style.display = "block";
+photoInput.style.margin = "12px 0";
+
+const photoLabel = document.createElement("p");
+photoLabel.textContent = "Pilih foto pengganti:";
+photoLabel.style.marginTop = "15px";
+
+saveConvertedButton.parentNode.insertBefore(
+  photoLabel,
+  saveConvertedButton
+);
+saveConvertedButton.parentNode.insertBefore(
+  photoInput,
+  saveConvertedButton
+);
+
+photoInput.addEventListener("change", () => {
+  selectedPhotos = Array.from(photoInput.files || []);
+
+  setStatus(
+    saveStatus,
+    selectedPhotos.length
+      ? selectedPhotos.length + " foto berhasil dipilih."
+      : "Belum ada foto dipilih."
+  );
+});
 
 function setStatus(element, message) {
   if (element) element.textContent = message;
@@ -59,6 +92,8 @@ fileInput.addEventListener("change", () => {
   selectedFile = fileInput.files?.[0] || null;
   output = null;
   convertedOutput = null;
+  selectedPhotos = [];
+  photoInput.value = "";
 
   filename.textContent = selectedFile
     ? "File terpilih: " + selectedFile.name
@@ -170,17 +205,15 @@ convertButton.addEventListener("click", () => {
 
   try {
     convertButton.disabled = true;
+    convertedOutput = null;
 
     setStatus(status, "Menerjemahkan XML...");
 
     const translated = convertAMProject(output);
-
-    setStatus(status, "Menyusun struktur draft CapCut...");
-
     convertedOutput = buildCapCutDraft(translated);
 
     setStatus(status, "Struktur draft berhasil dibuat.");
-    setStatus(saveStatus, "Tekan SIMPAN HASIL KONVERSI.");
+    setStatus(saveStatus, "Pilih foto, lalu tekan SIMPAN HASIL KONVERSI.");
 
   } catch (error) {
     convertedOutput = null;
@@ -193,18 +226,70 @@ convertButton.addEventListener("click", () => {
 saveConvertedButton.addEventListener("click", async () => {
   if (!convertedOutput) return;
 
+  if (!selectedPhotos.length) {
+    setStatus(saveStatus, "Pilih minimal satu foto terlebih dahulu.");
+    return;
+  }
+
   try {
     saveConvertedButton.disabled = true;
+    setStatus(saveStatus, "Sedang membuat paket proyek...");
 
-    await saveJSON(convertedOutput, "draft_content.json");
+    const zip = new JSZip();
+    const mediaFolder = zip.folder("REY_MEDIA");
+
+    const materials = convertedOutput.materials.videos;
+
+    for (let i = 0; i < materials.length; i++) {
+      const photo = selectedPhotos[i % selectedPhotos.length];
+
+      const extension = photo.name.includes(".")
+        ? photo.name.split(".").pop().toLowerCase()
+        : "jpg";
+
+      const safeName = "REY_PHOTO_" + (i + 1) + "." + extension;
+      const mediaPath = "REY_MEDIA/" + safeName;
+
+      mediaFolder.file(safeName, await photo.arrayBuffer());
+
+      materials[i].material_name = safeName;
+      materials[i].path = mediaPath;
+      materials[i].type = "photo";
+    }
+
+    zip.file(
+      "draft_content.json",
+      JSON.stringify(convertedOutput, null, 2)
+    );
+
+    zip.file(
+      "README.txt",
+      "REY AM TO CAPCUT\n\n" +
+      "draft_content.json: struktur draft hasil konversi.\n" +
+      "REY_MEDIA: foto pengganti.\n\n" +
+      "Paket ini masih perlu diuji kompatibilitasnya dengan CapCut Android."
+    );
+
+    const base64 = await zip.generateAsync({
+      type: "base64",
+      compression: "DEFLATE",
+      compressionOptions: { level: 6 }
+    });
+
+    await Filesystem.writeFile({
+      path: "REY-CAPCUT-PACKAGE.zip",
+      data: base64,
+      directory: Directory.Documents,
+      recursive: true
+    });
 
     setStatus(
       saveStatus,
-      "draft_content.json berhasil disimpan."
+      "BERHASIL! REY-CAPCUT-PACKAGE.zip tersimpan di Documents."
     );
 
   } catch (error) {
-    setStatus(saveStatus, "Gagal menyimpan: " + error.message);
+    setStatus(saveStatus, "GAGAL MEMBUAT ZIP: " + error.message);
   } finally {
     updateButtons();
   }
