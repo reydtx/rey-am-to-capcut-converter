@@ -1,6 +1,7 @@
 
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { convertAMProject } from "./converter.js";
+import { buildCapCutDraft } from "./capcut-draft.js";
 
 const $ = (id) => document.getElementById(id);
 
