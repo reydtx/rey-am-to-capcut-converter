@@ -26,6 +26,28 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Configure Maven mirrors
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/init.gradle <<'EOF'
+          allprojects {
+              repositories {
+                  maven { url "https://maven.aliyun.com/repository/google" }
+                  maven { url "https://maven.aliyun.com/repository/central" }
+                  google()
+                  mavenCentral()
+              }
+          }
+          settingsEvaluated { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url "https://maven.aliyun.com/repository/gradle-plugin" }
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          EOF
+
       - name: Install dependencies
         run: npm install
 
@@ -45,7 +67,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --max-workers=2
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
