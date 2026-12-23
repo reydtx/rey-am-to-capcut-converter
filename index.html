@@ -2,59 +2,241 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>REY AM TO CAPCUT</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;padding:20px;background:#080b12;color:white;font-family:Arial,sans-serif}
-.container{max-width:600px;margin:auto}
-h1{text-align:center;color:#55eaff;font-size:25px}
-.sub{text-align:center;color:#aaa;font-size:13px}
-.panel{background:#151c29;border:1px solid #29364a;border-radius:14px;padding:18px;margin-top:18px}
-h3{color:#55eaff;margin-top:0}
-input[type=file]{display:block;width:100%;padding:13px;background:#222e40;border-radius:9px;color:white;margin:12px 0}
-button{width:100%;padding:14px;border:0;border-radius:9px;background:#00c8df;color:#071018;font-weight:bold;font-size:15px;margin-top:10px}
-button:disabled{opacity:.4}
-.info{color:#aaa;font-size:13px;overflow-wrap:anywhere}
-.result{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.stat{background:#222e40;padding:15px;border-radius:10px;text-align:center}
-.number{font-size:25px;font-weight:bold;color:#55eaff}
-.stat small{color:#bbb}
-#status{white-space:pre-wrap;overflow-wrap:anywhere}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REY AM TO CAPCUT</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #080b12;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+      color: #55eaff;
+      font-size: 25px;
+    }
+
+    .sub {
+      text-align: center;
+      color: #aaa;
+      font-size: 13px;
+    }
+
+    .panel {
+      background: #151c29;
+      border: 1px solid #29364a;
+      border-radius: 14px;
+      padding: 18px;
+      margin-top: 18px;
+    }
+
+    h3 {
+      color: #55eaff;
+      margin-top: 0;
+    }
+
+    input[type="file"] {
+      display: block;
+      width: 100%;
+      padding: 13px;
+      background: #222e40;
+      border-radius: 9px;
+      color: white;
+      margin: 12px 0;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      border: 0;
+      border-radius: 9px;
+      background: #00c8df;
+      color: #071018;
+      font-weight: bold;
+      font-size: 15px;
+      margin-top: 10px;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+    }
+
+    .secondary {
+      background: #293b54;
+      color: white;
+    }
+
+    .convert {
+      background: #8955ff;
+      color: white;
+    }
+
+    .save {
+      background: #159b66;
+      color: white;
+    }
+
+    .info {
+      color: #aaa;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .result {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat {
+      background: #222e40;
+      padding: 15px;
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    .number {
+      font-size: 25px;
+      font-weight: bold;
+      color: #55eaff;
+    }
+
+    .stat small {
+      color: #bbb;
+    }
+
+    #status,
+    #saveStatus {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .footer {
+      text-align: center;
+      color: #667085;
+      font-size: 11px;
+      margin-top: 25px;
+    }
+  </style>
 </head>
+
 <body>
-<div class="container">
-<h1>REY AM TO CAPCUT</h1>
-<p class="sub">ALIGHT MOTION XML EXTRACTOR</p>
+  <div class="container">
 
-<div class="panel">
-<h3>01. PILIH FILE XML</h3>
-<input type="file" id="xml">
-<p class="info" id="filename">Belum ada file dipilih.</p>
-<button id="analyze" disabled>ANALISIS XML</button>
-<p class="info" id="status">Menunggu file XML...</p>
-</div>
+    <h1>REY AM TO CAPCUT</h1>
+    <p class="sub">ALIGHT MOTION XML CONVERTER</p>
 
-<div class="panel">
-<h3>02. HASIL ANALISIS</h3>
-<div class="result">
-<div class="stat"><div class="number" id="objects">0</div><small>Objek</small></div>
-<div class="stat"><div class="number" id="keyframes">0</div><small>Keyframe</small></div>
-<div class="stat"><div class="number" id="effects">0</div><small>Efek</small></div>
-<div class="stat"><div class="number" id="media">0</div><small>Media</small></div>
-</div>
-</div>
+    <!-- IMPORT XML -->
+    <div class="panel">
+      <h3>01. PILIH FILE XML</h3>
 
-<div class="panel">
-<h3>03. SIMPAN DATA JSON</h3>
-<p class="info">Simpan hasil ekstraksi ke penyimpanan dokumen aplikasi.</p>
-<button id="download" disabled>SIMPAN DATA JSON</button>
-<p class="info" id="saveStatus"></p>
-</div>
-</div>
+      <input type="file" id="xml">
 
-<script src="app.js"></script>
+      <p class="info" id="filename">
+        Belum ada file dipilih.
+      </p>
+
+      <button id="analyze" disabled>
+        ANALISIS XML
+      </button>
+
+      <p class="info" id="status">
+        Menunggu file XML...
+      </p>
+    </div>
+
+    <!-- ANALISIS -->
+    <div class="panel">
+      <h3>02. HASIL ANALISIS</h3>
+
+      <div class="result">
+        <div class="stat">
+          <div class="number" id="objects">0</div>
+          <small>Objek</small>
+        </div>
+
+        <div class="stat">
+          <div class="number" id="keyframes">0</div>
+          <small>Keyframe</small>
+        </div>
+
+        <div class="stat">
+          <div class="number" id="effects">0</div>
+          <small>Efek</small>
+        </div>
+
+        <div class="stat">
+          <div class="number" id="media">0</div>
+          <small>Media</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- SIMPAN JSON -->
+    <div class="panel">
+      <h3>03. SIMPAN DATA JSON</h3>
+
+      <p class="info">
+        Simpan hasil ekstraksi XML ke dokumen aplikasi.
+      </p>
+
+      <button id="download" class="secondary" disabled>
+        SIMPAN DATA JSON
+      </button>
+    </div>
+
+    <!-- CONVERTER -->
+    <div class="panel">
+      <h3>04. CONVERTER CAPCUT</h3>
+
+      <p class="info">
+        Terjemahkan struktur objek, keyframe, dan efek
+        Alight Motion ke data perantara CapCut.
+      </p>
+
+      <button
+        id="convert"
+        class="convert"
+        onclick="window.convertAM()"
+        disabled
+      >
+        KONVERSI KE CAPCUT
+      </button>
+
+      <button
+        id="saveConverted"
+        class="save"
+        onclick="window.saveConvertedJSON()"
+        disabled
+      >
+        SIMPAN HASIL KONVERSI
+      </button>
+
+      <p class="info" id="saveStatus">
+        Menunggu proses konversi...
+      </p>
+    </div>
+
+    <div class="footer">
+      REY DIGITAL PROJECT • REYDTX
+    </div>
+
+  </div>
+
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
