@@ -3,229 +3,245 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>REY AM TO CAPCUT</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#101018;color:white;font-family:Arial}
-h1{color:#65a5ff}
-.box{background:#20202b;padding:18px;border-radius:14px;margin-top:18px}
-button{width:100%;padding:15px;background:#3478f6;color:white;border:0;border-radius:10px;margin-top:14px;font-size:15px}
-input{width:100%;margin-top:15px;color:white}
-#result{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+body{
+ margin:0;padding:20px;background:#080b12;color:white;
+ font-family:Arial,sans-serif
+}
+.container{max-width:600px;margin:auto}
+h1{color:#55eaff;text-align:center;font-size:25px}
+.sub{text-align:center;color:#aaa;font-size:13px}
+.panel{
+ background:#151c29;border:1px solid #29364a;
+ border-radius:14px;padding:18px;margin-top:18px
+}
+h3{margin-top:0;color:#55eaff}
+input[type=file]{
+ display:block;width:100%;padding:13px;
+ background:#222e40;border-radius:9px;color:white;
+ margin:12px 0
+}
+button{
+ width:100%;padding:14px;border:0;border-radius:9px;
+ background:#00c8df;color:#071018;font-weight:bold;
+ font-size:15px;margin-top:10px
+}
+button:disabled{opacity:.4}
+.info{color:#aaa;font-size:13px;overflow-wrap:anywhere}
+.result{
+ display:grid;grid-template-columns:1fr 1fr;gap:10px
+}
+.stat{
+ background:#222e40;padding:15px;border-radius:10px;
+ text-align:center
+}
+.number{font-size:25px;font-weight:bold;color:#55eaff}
+.stat small{color:#bbb}
+#status{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
+<div class="container">
+
 <h1>REY AM TO CAPCUT</h1>
-<p>AM XML Data Extractor</p>
+<p class="sub">ALIGHT MOTION XML EXTRACTOR</p>
 
-<div class="box">
-<h3>1. Pilih XML</h3>
+<div class="panel">
+<h3>01. PILIH FILE XML</h3>
 <input type="file" id="xml">
-<div id="status">Belum ada file.</div>
-<button id="analyze">EKSTRAK DATA XML</button>
+<p class="info" id="filename">Belum ada file dipilih.</p>
+<button id="analyze" disabled>ANALISIS XML</button>
+<p class="info" id="status">Menunggu file XML...</p>
 </div>
 
-<div class="box">
-<h3>2. Hasil ekstraksi</h3>
-<div id="result">Menunggu file XML.</div>
+<div class="panel">
+<h3>02. HASIL ANALISIS</h3>
+<div class="result">
+<div class="stat"><div class="number" id="objects">0</div><small>Objek</small></div>
+<div class="stat"><div class="number" id="keyframes">0</div><small>Keyframe</small></div>
+<div class="stat"><div class="number" id="effects">0</div><small>Efek</small></div>
+<div class="stat"><div class="number" id="media">0</div><small>Media</small></div>
+</div>
 </div>
 
-<div class="box">
-<h3>3. Simpan data</h3>
-<button id="download" disabled>DOWNLOAD DATA JSON</button>
+<div class="panel">
+<h3>03. SIMPAN DATA</h3>
+<p class="info">Simpan hasil ekstraksi XML sebagai data perantara JSON.</p>
+<button id="download" disabled>SIMPAN DATA JSON</button>
+</div>
+
 </div>
 
 <script>
+const fileInput=document.getElementById("xml");
+const filename=document.getElementById("filename");
+const analyzeButton=document.getElementById("analyze");
+const downloadButton=document.getElementById("download");
+const status=document.getElementById("status");
+
 let selectedFile=null;
 let output=null;
 
-const input=document.getElementById("xml");
-const statusBox=document.getElementById("status");
-const resultBox=document.getElementById("result");
-const downloadButton=document.getElementById("download");
+fileInput.addEventListener("change",()=>{
+ selectedFile=fileInput.files && fileInput.files.length
+  ?fileInput.files[0]:null;
 
-function convertNode(node){
- const obj={
-  tag:node.localName,
-  attributes:{...Object.fromEntries(
-   Array.from(node.attributes).map(a=>[a.name,a.value])
-  )},
-  children:[]
- };
+ output=null;
+ downloadButton.disabled=true;
 
- Array.from(node.children).forEach(child=>{
-  obj.children.push(convertNode(child));
- });
+ if(selectedFile){
+  filename.textContent="File: "+selectedFile.name+
+   " ("+(selectedFile.size/1024).toFixed(1)+" KB)";
+  analyzeButton.disabled=false;
+  status.textContent="File berhasil dipilih. Tekan ANALISIS XML.";
+ }else{
+  filename.textContent="Belum ada file dipilih.";
+  analyzeButton.disabled=true;
+  status.textContent="Menunggu file XML...";
+ }
+});
 
- return obj;
-}
-
-function findChildren(node,name){
- return Array.from(node.children).filter(
-  child=>child.localName===name
+function getChildren(element,name){
+ return Array.from(element.children).filter(
+  child=>child.tagName.toLowerCase()===name
  );
 }
 
-function getTransform(shape){
- const transform=findChildren(shape,"transform")[0];
- if(!transform)return null;
- return convertNode(transform);
-}
+function serializeElement(element){
+ const result={
+  tag:element.tagName,
+  attributes:{},
+  text:element.textContent.trim(),
+  children:[]
+ };
 
-function getEffects(shape){
- return findChildren(shape,"effect").map(effect=>{
-  return convertNode(effect);
- });
-}
-
-function getKeyframes(shape){
- const frames=[];
- const nodes=[shape,...Array.from(shape.querySelectorAll("*"))];
-
- nodes.forEach(node=>{
-  if(node.localName==="kf"){
-   frames.push({
-    time:node.getAttribute("t"),
-    value:node.getAttribute("v"),
-    easing:node.getAttribute("e"),
-    parent:node.parentElement?.localName||null,
-    property:node.parentElement?.getAttribute("name")||null
-   });
-  }
+ Array.from(element.attributes).forEach(attr=>{
+  result.attributes[attr.name]=attr.value;
  });
 
- return frames;
+ result.children=Array.from(element.children).map(
+  child=>serializeElement(child)
+ );
+
+ return result;
 }
 
-function getProperties(shape){
- return Array.from(shape.querySelectorAll("property")).map(p=>({
-  name:p.getAttribute("name"),
-  type:p.getAttribute("type"),
-  value:p.getAttribute("value"),
-  data:convertNode(p)
- }));
-}
-
-input.addEventListener("change",()=>{
- selectedFile=input.files[0]||null;
- output=null;
- downloadButton.disabled=true;
- statusBox.textContent=selectedFile?
- "File: "+selectedFile.name:"Belum ada file.";
- resultBox.textContent="Siap dianalisis.";
-});
-
-document.getElementById("analyze").addEventListener("click",async()=>{
+analyzeButton.addEventListener("click",async()=>{
  if(!selectedFile){
-  statusBox.textContent="Pilih XML terlebih dahulu.";
+  status.textContent="Pilih file XML terlebih dahulu.";
   return;
  }
 
- resultBox.textContent="Sedang mengekstrak...";
  try{
-  const text=await selectedFile.text();
-  const doc=new DOMParser().parseFromString(text,"application/xml");
+  status.textContent="Sedang membaca XML...";
+  analyzeButton.disabled=true;
+  downloadButton.disabled=true;
 
-  if(doc.querySelector("parsererror"))
-   throw new Error("XML tidak valid.");
+  const xmlText=await selectedFile.text();
+  const parser=new DOMParser();
+  const doc=parser.parseFromString(xmlText,"application/xml");
+
+  if(doc.querySelector("parsererror")){
+   throw new Error("Format XML tidak valid atau rusak.");
+  }
 
   const root=doc.documentElement;
-  const shapes=Array.from(root.children).filter(
-   n=>n.localName==="shape"
-  );
-  const media=Array.from(root.children).filter(
-   n=>n.localName==="media"
+
+  const shapes=Array.from(
+   doc.getElementsByTagName("shape")
   );
 
-  const objects=shapes.map((shape,index)=>{
-   const effects=getEffects(shape);
-   const frames=getKeyframes(shape);
+  const mediaElements=Array.from(
+   doc.getElementsByTagName("media")
+  );
 
-   return {
-    index:index+1,
-    id:shape.getAttribute("id"),
-    label:shape.getAttribute("label"),
-    startTime:shape.getAttribute("startTime"),
-    endTime:shape.getAttribute("endTime"),
-    fillType:shape.getAttribute("fillType"),
-    fillImage:shape.getAttribute("fillImage"),
-    transform:getTransform(shape),
-    properties:getProperties(shape),
-    keyframes:frames,
-    effects:effects
-   };
-  });
+  const keyframes=Array.from(
+   doc.getElementsByTagName("kf")
+  );
 
-  const allFrames=objects.flatMap(o=>o.keyframes);
-  const allEffects=objects.flatMap(o=>o.effects);
+  const effects=Array.from(
+   doc.getElementsByTagName("effect")
+  );
+
+  const objects=shapes.map((shape,index)=>({
+   index:index+1,
+   id:shape.getAttribute("id"),
+   name:shape.getAttribute("name"),
+   startTime:shape.getAttribute("startTime"),
+   endTime:shape.getAttribute("endTime"),
+   data:serializeElement(shape)
+  }));
+
+  const media=mediaElements.map(item=>serializeElement(item));
 
   const effectCounts={};
-  allEffects.forEach(e=>{
-   const id=e.attributes.id||"unknown";
-   const name=id.split(".").pop();
+  effects.forEach(effect=>{
+   const name=effect.getAttribute("name")||
+    effect.getAttribute("type")||"Tidak diketahui";
    effectCounts[name]=(effectCounts[name]||0)+1;
   });
 
   output={
    format:"REY_AM_INTERMEDIATE_V1",
-   sourceFile:selectedFile.name,
+   fileName:selectedFile.name,
    project:{
     title:root.getAttribute("title"),
-    width:Number(root.getAttribute("width")),
-    height:Number(root.getAttribute("height")),
-    fps:Number(root.getAttribute("fps")),
-    durationMs:Number(root.getAttribute("totalTime")),
+    width:root.getAttribute("width"),
+    height:root.getAttribute("height"),
+    fps:root.getAttribute("fps"),
+    totalTime:root.getAttribute("totalTime"),
     background:root.getAttribute("bgcolor"),
     alightMotionVersion:root.getAttribute("am")
    },
    summary:{
-    objects:objects.length,
-    keyframes:allFrames.length,
-    effects:allEffects.length,
-    media:media.length
+    objects:shapes.length,
+    keyframes:keyframes.length,
+    effects:effects.length,
+    media:mediaElements.length
    },
    objects:objects,
-   media:media.map(m=>convertNode(m)),
-   effectCounts:effectCounts
+   media:media,
+   effectCounts:effectCounts,
+   originalXML:xmlText
   };
 
-  resultBox.textContent=
-   "EKSTRAKSI BERHASIL!\n\n"+
-   "Objek: "+output.summary.objects+
-   "\nKeyframe: "+output.summary.keyframes+
-   "\nEfek: "+output.summary.effects+
-   "\nMedia: "+output.summary.media+
-   "\n\nData transformasi dan properti setiap objek berhasil diambil."+
-   "\n\nFormat: "+output.format;
+  document.getElementById("objects").textContent=shapes.length;
+  document.getElementById("keyframes").textContent=keyframes.length;
+  document.getElementById("effects").textContent=effects.length;
+  document.getElementById("media").textContent=mediaElements.length;
 
   downloadButton.disabled=false;
-
+  status.textContent="BERHASIL! XML sudah dibaca dan datanya masuk ke aplikasi.";
  }catch(error){
-  resultBox.textContent="ERROR: "+error.message;
+  output=null;
+  status.textContent="GAGAL: "+error.message;
+ }finally{
+  analyzeButton.disabled=!selectedFile;
  }
 });
 
-
 downloadButton.addEventListener("click",async()=>{
  if(!output){
-  alert("Belum ada data JSON!");
+  alert("Analisis XML terlebih dahulu!");
   return;
  }
 
- try{
-  const json=JSON.stringify(output,null,2);
-  const file=new File(
-   [json],
-   "REY-AM-INTERMEDIATE.json",
-   {type:"application/json"}
-  );
+ const json=JSON.stringify(output,null,2);
+ const file=new File(
+  [json],
+  "REY-AM-INTERMEDIATE.json",
+  {type:"application/json"}
+ );
 
-  if(navigator.canShare && navigator.canShare({files:[file]})){
+ try{
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
    await navigator.share({
     files:[file],
     title:"REY AM TO CAPCUT",
-    text:"Hasil ekstraksi XML Alight Motion"
+    text:"Data hasil ekstraksi XML"
    });
   }else{
    const blob=new Blob([json],{type:"application/json"});
@@ -240,23 +256,9 @@ downloadButton.addEventListener("click",async()=>{
   }
  }catch(error){
   if(error.name!=="AbortError"){
-   alert("Gagal ekspor: "+error.message);
+   status.textContent="Gagal menyimpan: "+error.message;
   }
  }
-});
-
- if(!output)return;
-
- const blob=new Blob(
-  [JSON.stringify(output,null,2)],
-  {type:"application/json"}
- );
- const url=URL.createObjectURL(blob);
- const a=document.createElement("a");
- a.href=url;
- a.download="REY-AM-INTERMEDIATE.json";
- a.click();
- setTimeout(()=>URL.revokeObjectURL(url),2000);
 });
 </script>
 </body>
