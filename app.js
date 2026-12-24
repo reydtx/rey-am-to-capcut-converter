@@ -177,6 +177,64 @@ downloadButton.addEventListener("click", async () => {
 });
 
 convertButton.addEventListener("click", () => {
+  if (!output) {
+    setStatus(status, "ERROR: Data XML belum dianalisis.");
+    return;
+  }
+
+  try {
+    convertButton.disabled = true;
+    convertedOutput = null;
+
+    setStatus(status, "Memeriksa data XML...");
+
+    if (output.format !== "REY_AM_INTERMEDIATE_V1") {
+      throw new Error("Format XML perantara tidak cocok.");
+    }
+
+    if (!Array.isArray(output.objects) || output.objects.length === 0) {
+      throw new Error("Tidak ditemukan objek shape dalam XML.");
+    }
+
+    setStatus(status, "Menerjemahkan " + output.objects.length + " objek...");
+
+    const translated = convertAMProject(output);
+
+    if (!translated.objects || translated.objects.length === 0) {
+      throw new Error("Hasil terjemahan tidak memiliki objek.");
+    }
+
+    convertedOutput = buildCapCutDraft(translated);
+
+    if (!convertedOutput.tracks?.length) {
+      throw new Error("Track CapCut gagal dibuat.");
+    }
+
+    setStatus(
+      status,
+      "KONVERSI BERHASIL: " +
+      translated.objects.length +
+      " objek, " +
+      translated.summary.totalEffects +
+      " efek."
+    );
+
+    setStatus(saveStatus, "Silakan pilih foto pengganti.");
+
+  } catch (error) {
+    console.error("REY CONVERTER ERROR:", error);
+
+    setStatus(
+      status,
+      "GAGAL KONVERSI: " +
+      (error.stack || error.message || String(error))
+    );
+
+    setStatus(saveStatus, "Konversi belum berhasil.");
+  } finally {
+    updateButtons();
+  }
+});
   if (!output) return;
   try {
     convertButton.disabled = true;
