@@ -1,187 +1,196 @@
 
 /**
  * REY AM TO CAPCUT
- * Converter Engine Stage 1
- * Input: REY_AM_INTERMEDIATE_V1
- * Output: REY_CAPCUT_TRANSLATION_V1
+ * XML Translator V2
  */
 
-const SUPPORTED_EFFECTS = {
-  "com.alightcreative.effects.tile": "tile",
-  "com.alightcreative.effects.motionblur4": "motion_blur",
-  "com.alightcreative.effects.motionblur2": "motion_blur",
-  "com.alightcreative.effects.exposure": "exposure",
-  "com.alightcreative.effects.lift": "brightness",
-  "com.alightcreative.effects.wipe2": "wipe",
-  "com.alightcreative.effects.lumakey3": "chroma_key",
-  "com.alightcreative.effects.swing2": "swing",
-  "com.alightcreative.effects.oscillate": "oscillate",
-  "com.alightcreative.effects.oscillate3": "oscillate",
-  "com.alightcreative.effects.randomdisplace": "displacement",
-  "com.alightcreative.effects.wavewarp2": "wave_warp",
-  "com.alightcreative.effects.turbulentdisplace": "displacement"
+const EFFECT_MAP = {
+  tile: "tile",
+  motionblur4: "motion_blur",
+  motionblur2: "motion_blur",
+  motionblur3: "motion_blur",
+  exposure: "exposure",
+  lift: "brightness",
+  wipe2: "wipe",
+  lumakey3: "chroma_key",
+  swing2: "swing",
+  oscillate: "oscillate",
+  oscillate3: "oscillate",
+  randomdisplace: "displacement",
+  wavewarp2: "wave_warp",
+  turbulentdisplace: "displacement",
+  gaussianblur: "blur",
+  circularripple2: "ripple",
+  blink2: "blink",
+  transform: "transform"
 };
 
-function childrenOf(node, tag) {
-  if (!node || !Array.isArray(node.children)) return [];
-  return node.children.filter(child => child.tag === tag);
+function num(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
 }
 
-function childOf(node, tag) {
-  return childrenOf(node, tag)[0] || null;
+function children(node, tag) {
+  return (node?.children || []).filter(x => x.tag === tag);
 }
 
-function number(value, fallback = 0) {
-  const result = Number(value);
-  return Number.isFinite(result) ? result : fallback;
+function child(node, tag) {
+  return children(node, tag)[0] || null;
 }
 
-function vector(value, fallback = [0, 0, 0]) {
+function vector(value, fallback) {
   if (!value) return fallback;
 
-  const result = String(value)
+  const values = String(value)
     .split(",")
-    .map(item => Number(item.trim()));
+    .map(x => Number(x.trim()));
 
-  return result.every(Number.isFinite) ? result : fallback;
+  return values.every(Number.isFinite) ? values : fallback;
 }
 
-function keyframesOf(node) {
-  if (!node) return [];
-
-  return childrenOf(node, "kf").map(frame => ({
-    time: number(frame.attributes?.t),
-    value: frame.attributes?.v ?? null,
-    easing: frame.attributes?.e ?? null
+function frames(node) {
+  return children(node, "kf").map(k => ({
+    time: num(k.attributes?.t),
+    value: k.attributes?.v ?? null,
+    easing: k.attributes?.e ?? null
   }));
 }
 
-function translateTransform(object) {
-  const transform = childOf(object, "transform");
+function transformData(object) {
+  const t = child(object, "transform");
 
-  if (!transform) {
+  if (!t) {
     return {
       position: [540, 960, 0],
       scale: [1, 1, 1],
       rotation: 0,
+      opacity: 1,
       keyframes: {
         position: [],
         scale: [],
-        rotation: []
+        rotation: [],
+        opacity: []
       }
     };
   }
 
-  const location = childOf(transform, "location");
-  const scale = childOf(transform, "scale");
-  const rotation = childOf(transform, "rotation");
+  const location = child(t, "location");
+  const scale = child(t, "scale");
+  const rotation = child(t, "rotation");
+  const opacity = child(t, "opacity");
 
   return {
-    position: vector(location?.attributes?.value),
-    scale: vector(scale?.attributes?.value, [1, 1, 1]),
-    rotation: number(rotation?.attributes?.value),
+    position: vector(
+      location?.attributes?.value,
+      [540, 960, 0]
+    ),
+    scale: vector(
+      scale?.attributes?.value,
+      [1, 1, 1]
+    ),
+    rotation: num(rotation?.attributes?.value),
+    opacity: num(opacity?.attributes?.value, 1),
+
     keyframes: {
-      position: keyframesOf(location),
-      scale: keyframesOf(scale),
-      rotation: keyframesOf(rotation)
+      position: frames(location),
+      scale: frames(scale),
+      rotation: frames(rotation),
+      opacity: frames(opacity)
     }
   };
 }
 
-function translateEffect(effect) {
-  const originalId = effect.attributes?.id || "unknown";
-
-  const properties = childrenOf(effect, "property").map(property => ({
-    name: property.attributes?.name || "unknown",
-    type: property.attributes?.type || "unknown",
-    value: property.attributes?.value ?? null,
-    keyframes: keyframesOf(property)
-  }));
+function effectData(effect) {
+  const id = effect.attributes?.id || "unknown";
+  const shortName = id.split(".").pop();
 
   return {
-    originalId,
-    capcutMapping: SUPPORTED_EFFECTS[originalId] || null,
-    supported: Boolean(SUPPORTED_EFFECTS[originalId]),
-    properties
+    originalId: id,
+    name: shortName,
+    mapping: EFFECT_MAP[shortName] || null,
+    supported: Boolean(EFFECT_MAP[shortName]),
+    hidden: effect.attributes?.hidden === "true",
+
+    properties: children(effect, "property").map(p => ({
+      name: p.attributes?.name || "unknown",
+      type: p.attributes?.type || "unknown",
+      value: p.attributes?.value ?? null,
+      keyframes: frames(p)
+    }))
   };
 }
 
-function translateObject(entry, index) {
-  // Data objek berada di dalam entry.data
+function objectData(entry, index) {
   const object = entry.data || entry;
-  const attributes = object.attributes || {};
+  const a = object.attributes || {};
 
-  const effects = childrenOf(object, "effect")
-    .map(translateEffect);
+  const fillType = a.fillType || "unknown";
+  const isMedia = fillType === "media";
+  const fillImage = a.fillImage || null;
+
+  const effects = children(object, "effect").map(effectData);
+  const transform = transformData(object);
 
   return {
-    id: attributes.id || `object_${index + 1}`,
-    name: attributes.label || `Object ${index + 1}`,
+    id: a.id || `object_${index + 1}`,
+    name: a.label || `Object ${index + 1}`,
     type: object.tag || "unknown",
 
-    startTime: number(attributes.startTime),
-    endTime: number(attributes.endTime),
-
+    startTime: num(a.startTime),
+    endTime: num(a.endTime),
     duration: Math.max(
       0,
-      number(attributes.endTime) - number(attributes.startTime)
+      num(a.endTime) - num(a.startTime)
     ),
 
-    transform: translateTransform(object),
+    fillType,
+    fillImage,
+    mediaFillMode: a.mediaFillMode || "fill",
+
+    isMedia,
+    isPhotoSlot: isMedia && Boolean(fillImage),
+
+    transform,
     effects,
 
-    media: {
-      fillImage: attributes.fillImage || null,
-      fillType: attributes.fillType || null,
-      mediaFillMode: attributes.mediaFillMode || null
-    }
+    properties: children(object, "property").map(p => ({
+      name: p.attributes?.name || "",
+      type: p.attributes?.type || "",
+      value: p.attributes?.value ?? null,
+      keyframes: frames(p)
+    }))
   };
-}
-
-function countKeyframes(objects) {
-  return objects.reduce((total, object) => {
-    const transformFrames = Object.values(
-      object.transform.keyframes
-    ).reduce((sum, frames) => sum + frames.length, 0);
-
-    const effectFrames = object.effects.reduce(
-      (sum, effect) =>
-        sum + effect.properties.reduce(
-          (count, property) => count + property.keyframes.length,
-          0
-        ),
-      0
-    );
-
-    return total + transformFrames + effectFrames;
-  }, 0);
 }
 
 function convertAMProject(input) {
-  if (!input || input.format !== "REY_AM_INTERMEDIATE_V1") {
-    throw new Error(
-      "Format JSON tidak cocok. Gunakan hasil analisis XML REY."
-    );
+  if (input?.format !== "REY_AM_INTERMEDIATE_V1") {
+    throw new Error("Format XML perantara tidak cocok.");
   }
 
   const project = input.project || {};
-  const sourceObjects = Array.isArray(input.objects)
+  const source = Array.isArray(input.objects)
     ? input.objects
     : [];
 
-  const objects = sourceObjects.map(translateObject);
-  const allEffects = objects.flatMap(object => object.effects);
+  if (!source.length) {
+    throw new Error("Tidak ditemukan objek dalam XML.");
+  }
 
-  const unsupportedEffects = [
+  const objects = source.map(objectData);
+
+  const photoObjects = objects.filter(x => x.isPhotoSlot);
+  const allEffects = objects.flatMap(x => x.effects);
+
+  const unsupported = [
     ...new Set(
       allEffects
-        .filter(effect => !effect.supported)
-        .map(effect => effect.originalId)
+        .filter(x => !x.supported)
+        .map(x => x.originalId)
     )
   ];
 
   return {
-    format: "REY_CAPCUT_TRANSLATION_V1",
+    format: "REY_CAPCUT_TRANSLATION_V2",
     converter: "REY AM TO CAPCUT",
 
     source: {
@@ -191,10 +200,10 @@ function convertAMProject(input) {
 
     project: {
       title: project.title || "REY PROJECT",
-      width: number(project.width, 1080),
-      height: number(project.height, 1920),
-      fps: number(project.fps, 30),
-      duration: number(project.totalTime),
+      width: num(project.width, 1080),
+      height: num(project.height, 1920),
+      fps: num(project.fps, 30),
+      duration: num(project.totalTime),
       background: project.background || "#ff000000"
     },
 
@@ -202,17 +211,30 @@ function convertAMProject(input) {
 
     summary: {
       totalObjects: objects.length,
-      totalKeyframes: countKeyframes(objects),
+      photoSlots: photoObjects.length,
+      nonPhotoObjects: objects.length - photoObjects.length,
+      totalKeyframes: objects.reduce((sum, x) => {
+        const transformFrames = Object.values(
+          x.transform.keyframes
+        ).reduce((n, list) => n + list.length, 0);
+
+        const effectFrames = x.effects.reduce(
+          (n, e) => n + e.properties.reduce(
+            (m, p) => m + p.keyframes.length,
+            0
+          ),
+          0
+        );
+
+        return sum + transformFrames + effectFrames;
+      }, 0),
+
       totalEffects: allEffects.length,
-      supportedEffects: allEffects.filter(
-        effect => effect.supported
-      ).length,
-      unsupportedEffects: allEffects.filter(
-        effect => !effect.supported
-      ).length
+      supportedEffects: allEffects.filter(x => x.supported).length,
+      unsupportedEffects: allEffects.filter(x => !x.supported).length
     },
 
-    unsupportedEffectList: unsupportedEffects
+    unsupportedEffectList: unsupported
   };
 }
 
