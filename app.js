@@ -204,7 +204,23 @@ convertButton.addEventListener("click", () => {
       throw new Error("Hasil terjemahan tidak memiliki objek.");
     }
 
-    convertedOutput = buildCapCutDraft(translated);
+
+    const translated = convertAMProject(output);
+
+if (translated.summary.photoSlots === 0) {
+  throw new Error("Tidak ditemukan slot foto pengganti.");
+}
+
+convertedOutput = buildCapCutDraft(translated);
+
+setStatus(
+  status,
+  "Berhasil membaca " +
+  translated.summary.totalObjects +
+  " objek dan " +
+  translated.summary.photoSlots +
+  " slot foto."
+);
 
     if (!convertedOutput.tracks?.length) {
       throw new Error("Track CapCut gagal dibuat.");
