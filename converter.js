@@ -4,10 +4,14 @@ const number = (value, fallback = 0) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-const vector = (value, fallback = [0, 0, 0]) => {
-  if (!value) return fallback;
-  const result = value.split(",").map(v => number(v.trim()));
-  return result.length ? result : fallback;
+const parseVector = (value, fallback = [0]) => {
+  if (value === null || value === undefined || value === "") {
+    return [...fallback];
+  }
+
+  return String(value)
+    .split(",")
+    .map(v => number(v.trim()));
 };
 
 function getChild(element, tag) {
@@ -16,27 +20,27 @@ function getChild(element, tag) {
   ) || null;
 }
 
+// Waktu keyframe XML Alight Motion menggunakan detik.
+// Diubah menjadi milidetik agar sesuai sistem proyek.
 function getKeyframes(element) {
   if (!element) return [];
 
   return Array.from(element.children)
     .filter(child => child.tagName === "kf")
     .map(kf => ({
-      time: number(kf.getAttribute("t")),
-      value: vector(kf.getAttribute("v"), [
-        number(kf.getAttribute("v"))
-      ]),
+      time: number(kf.getAttribute("t")) * 1000,
+      value: parseVector(kf.getAttribute("v")),
       easing: kf.getAttribute("e") || ""
     }));
 }
 
 function getStaticValue(element, fallback) {
-  if (!element) return fallback;
+  if (!element) return [...fallback];
 
-  const value = element.getAttribute("value");
-  if (!value) return fallback;
-
-  return vector(value, fallback);
+  return parseVector(
+    element.getAttribute("value"),
+    fallback
+  );
 }
 
 function getTransform(shape) {
@@ -57,50 +61,36 @@ function getTransform(shape) {
   const rotation = getChild(transform, "rotation");
   const opacity = getChild(transform, "opacity");
 
-  const position = getStaticValue(
-    location,
-    [540, 960, 0]
-  );
+  const position = getStaticValue(location, [540, 960, 0]);
+  const scaleValue = getStaticValue(scale, [1, 1, 1]);
+  const rotationValue = getStaticValue(rotation, [0]);
+  const opacityValue = getStaticValue(opacity, [1]);
 
-  const scaleValue = getStaticValue(
-    scale,
-    [1, 1, 1]
-  );
-
-  const rotationValue = getStaticValue(
-    rotation,
-    [0]
-  );
-
-  const opacityValue = getStaticValue(
-    opacity,
-    [1]
-  );
+  const keyframes = [
+    {
+      property: "scale",
+      frames: getKeyframes(scale)
+    },
+    {
+      property: "position",
+      frames: getKeyframes(location)
+    },
+    {
+      property: "rotation",
+      frames: getKeyframes(rotation)
+    },
+    {
+      property: "opacity",
+      frames: getKeyframes(opacity)
+    }
+  ].filter(item => item.frames.length > 0);
 
   return {
     position,
     scale: scaleValue,
     rotation: rotationValue[0] ?? 0,
     opacity: opacityValue[0] ?? 1,
-
-    keyframes: [
-      {
-        property: "scale",
-        frames: getKeyframes(scale)
-      },
-      {
-        property: "position",
-        frames: getKeyframes(location)
-      },
-      {
-        property: "rotation",
-        frames: getKeyframes(rotation)
-      },
-      {
-        property: "opacity",
-        frames: getKeyframes(opacity)
-      }
-    ].filter(item => item.frames.length > 0)
+    keyframes
   };
 }
 
@@ -112,11 +102,27 @@ function getEffects(shape) {
       properties: Array.from(effect.children)
         .filter(child => child.tagName === "property")
         .map(property => ({
-          name: property.getAttribute("name"),
-          type: property.getAttribute("type"),
-          value: property.getAttribute("value"),
+          name: property.getAttribute("name") || "",
+          type: property.getAttribute("type") || "",
+          value: property.getAttribute("value") || "",
           keyframes: getKeyframes(property)
         }))
+    }));
+}
+
+function getMedia(doc) {
+  return Array.from(doc.getElementsByTagName("media"))
+    .map((media, index) => ({
+      index: index + 1,
+      id: media.getAttribute("id") || "",
+      name: media.getAttribute("label") ||
+            media.getAttribute("name") || "",
+      uri: media.getAttribute("uri") || "",
+      type: media.getAttribute("type") || "",
+      duration: number(media.getAttribute("duration")),
+      width: number(media.getAttribute("width")),
+      height: number(media.getAttribute("height")),
+      size: number(media.getAttribute("size"))
     }));
 }
 
@@ -170,18 +176,14 @@ function convertAMProject(intermediate) {
 
     return {
       index: index + 1,
-      id: shape.getAttribute("id"),
+      id: shape.getAttribute("id") || "",
       label: shape.getAttribute("label") || "REY PHOTO",
       fillType,
       fillImage,
-
       isPhotoSlot:
-        fillType === "media" &&
-        Boolean(fillImage),
-
+        fillType === "media" && Boolean(fillImage),
       startTime,
       endTime: Math.max(startTime, endTime),
-
       transform: getTransform(shape),
       effects
     };
@@ -191,56 +193,66 @@ function convertAMProject(intermediate) {
     object => object.isPhotoSlot
   );
 
-  const audioElements = Array.from(
-    doc.getElementsByTagName("audio")
-  );
+  const media = getMedia(doc);
 
-  const audioSources = audioElements.map(audio => ({
-    id: audio.getAttribute("id"),
-    name: audio.getAttribute("label") || "Audio",
-    source: audio.getAttribute("src"),
-    startTime: number(audio.getAttribute("startTime")),
-    endTime: number(audio.getAttribute("endTime")),
-    outTime: number(audio.getAttribute("outTime"))
-  }));
-
-  const allEffects = objects.flatMap(object =>
-    object.effects.map(effect => effect.id)
+  const audioSources = media.filter(
+    item => item.type.toLowerCase().startsWith("audio/")
   );
 
   const effectCounts = {};
+  let totalEffectKeyframes = 0;
 
-  allEffects.forEach(id => {
-    effectCounts[id] = (effectCounts[id] || 0) + 1;
+  objects.forEach(object => {
+    object.effects.forEach(effect => {
+      effectCounts[effect.id] =
+        (effectCounts[effect.id] || 0) + 1;
+
+      effect.properties.forEach(property => {
+        totalEffectKeyframes += property.keyframes.length;
+      });
+    });
   });
+
+  const transformKeyframes = objects.reduce(
+    (total, object) =>
+      total +
+      object.transform.keyframes.reduce(
+        (count, item) => count + item.frames.length,
+        0
+      ),
+    0
+  );
 
   return {
     format: "REY_CAPCUT_TRANSLATION_V3",
 
     project: {
-      title: root.getAttribute("title") || "REY AM TO CAPCUT",
+      title:
+        root.getAttribute("title") || "REY AM TO CAPCUT",
       width,
       height,
       fps,
-      duration
+      duration,
+      background:
+        root.getAttribute("bgcolor") || "#ff000000"
     },
 
     summary: {
       totalObjects: objects.length,
       photoSlots: photoObjects.length,
-      keyframes: objects.reduce(
-        (sum, object) =>
-          sum + object.transform.keyframes.reduce(
-            (count, item) => count + item.frames.length,
-            0
-          ),
+      keyframes:
+        transformKeyframes + totalEffectKeyframes,
+      transformKeyframes,
+      effectKeyframes: totalEffectKeyframes,
+      effects: Object.values(effectCounts).reduce(
+        (a, b) => a + b,
         0
       ),
-      effects: allEffects.length,
       audioTracks: audioSources.length
     },
 
     objects,
+    media,
     audioSources,
     effectCounts
   };
