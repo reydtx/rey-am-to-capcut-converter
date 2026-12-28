@@ -1,370 +1,317 @@
 
 const makeId = () =>
-  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
-    const r = Math.random() * 16 | 0;
-    const v = c === "x" ? r : (r & 3 | 8);
-    return v.toString(16).toUpperCase();
+  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
+    /[xy]/g,
+    c => {
+      const r = Math.random() * 16 | 0;
+      const v = c === "x" ? r : (r & 3 | 8);
+      return v.toString(16).toUpperCase();
+    }
+  );
+
+const us = ms => Math.round(Number(ms || 0) * 1000);
+
+const clamp = (value, min, max) =>
+  Math.min(max, Math.max(min, Number(value) || 0));
+
+function makeKeyframe(propertyType, time, values) {
+  const value = Array.isArray(values) ? values : [values];
+
+  return {
+    id: makeId(),
+    keyframe_type: propertyType,
+    time_offset: us(time),
+    values: value.map(Number),
+    curveType: "LINEAR"
+  };
+}
+
+function makeMaterial(id, path, width, height, duration) {
+  return {
+    id,
+    material_name: "REY PHOTO",
+    path,
+    type: "photo",
+    width,
+    height,
+    duration,
+    extra_type_option: 0,
+    crop: {
+      upper_left_x: 0,
+      upper_left_y: 0,
+      upper_right_x: 1,
+      upper_right_y: 0,
+      lower_left_x: 0,
+      lower_left_y: 1,
+      lower_right_x: 1,
+      lower_right_y: 1
+    }
+  };
+}
+
+function makeSegment(object, materialId, duration) {
+  const start = Math.max(0, object.startTime);
+  const end = Math.max(start, object.endTime);
+  const clipDuration = Math.max(1, end - start);
+
+  const transform = object.transform || {};
+  const position = transform.position || [540, 960, 0];
+  const scale = transform.scale || [1, 1, 1];
+
+  const keyframes = [];
+
+  (transform.keyframes || []).forEach(group => {
+    group.frames.forEach(frame => {
+      const value = frame.value || [];
+
+      if (group.property === "scale") {
+        keyframes.push(
+          makeKeyframe(
+            "KFTypeScaleX",
+            frame.time,
+            value[0] ?? 1
+          ),
+          makeKeyframe(
+            "KFTypeScaleY",
+            frame.time,
+            value[1] ?? value[0] ?? 1
+          )
+        );
+      }
+
+      if (group.property === "position") {
+        keyframes.push(
+          makeKeyframe(
+            "KFTypePositionX",
+            frame.time,
+            ((value[0] ?? 540) - 540) / 540
+          ),
+          makeKeyframe(
+            "KFTypePositionY",
+            frame.time,
+            ((value[1] ?? 960) - 960) / 960
+          )
+        );
+      }
+
+      if (group.property === "rotation") {
+        keyframes.push(
+          makeKeyframe(
+            "KFTypeRotation",
+            frame.time,
+            value[0] ?? 0
+          )
+        );
+      }
+
+      if (group.property === "opacity") {
+        keyframes.push(
+          makeKeyframe(
+            "KFTypeAlpha",
+            frame.time,
+            clamp(value[0] ?? 1, 0, 1)
+          )
+        );
+      }
+    });
   });
 
-const num = (value, fallback = 0) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-};
-
-const us = value =>
-  Math.max(0, Math.round(num(value) * 1000));
-
-function makeMaterials() {
-  return {
-    videos: [],
-    audios: [],
-    texts: [],
-    stickers: [],
-    video_effects: [],
-    effects: [],
-    filters: [],
-    transitions: [],
-    speeds: [],
-    canvases: [],
-    sound_channel_mappings: [],
-    vocal_separations: [],
-    material_colors: [],
-    placeholder_infos: [],
-    common_masks: [],
-    masks: [],
-    manual_deformations: [],
-    smart_crops: [],
-    audio_fades: [],
-    beats: []
-  };
-}
-
-function makeKeyframe(propertyType, frames, segmentDuration) {
-  const mapped = frames
-    .map(frame => ({
-      time: us(frame.time),
-      value: frame.value
-    }))
-    .filter(frame =>
-      frame.time >= 0 &&
-      frame.time <= segmentDuration
-    )
-    .sort((a, b) => a.time - b.time);
-
-  if (!mapped.length) return null;
-
-  return {
-    id: makeId(),
-    property_type: propertyType,
-    material_id: "",
-
-    keyframe_list: mapped.map(frame => ({
-      id: makeId(),
-      time_offset: frame.time,
-      values: frame.value,
-      curveType: "Line",
-      graphID: "",
-      string_value: "",
-      left_control: {
-        x: 0,
-        y: 0
-      },
-      right_control: {
-        x: 0,
-        y: 0
-      }
-    }))
-  };
-}
-
-function makeCommonKeyframes(object, segmentDuration) {
-  const result = [];
-  const groups = object.transform?.keyframes || [];
-
-  for (const group of groups) {
-    const frames = group.frames || [];
-
-    if (group.property === "scale") {
-      const xFrames = frames.map(frame => ({
-        time: frame.time,
-        value: [num(frame.value[0], 1)]
-      }));
-
-      const yFrames = frames.map(frame => ({
-        time: frame.time,
-        value: [num(frame.value[1], 1)]
-      }));
-
-      const x = makeKeyframe(
-        "KFTypeScaleX",
-        xFrames,
-        segmentDuration
-      );
-
-      const y = makeKeyframe(
-        "KFTypeScaleY",
-        yFrames,
-        segmentDuration
-      );
-
-      if (x) result.push(x);
-      if (y) result.push(y);
-    }
-
-    if (group.property === "position") {
-      const xFrames = frames.map(frame => ({
-        time: frame.time,
-        value: [
-          (num(frame.value[0], 540) - 540) / 540
-        ]
-      }));
-
-      const yFrames = frames.map(frame => ({
-        time: frame.time,
-        value: [
-          (num(frame.value[1], 960) - 960) / 960
-        ]
-      }));
-
-      const x = makeKeyframe(
-        "KFTypePositionX",
-        xFrames,
-        segmentDuration
-      );
-
-      const y = makeKeyframe(
-        "KFTypePositionY",
-        yFrames,
-        segmentDuration
-      );
-
-      if (x) result.push(x);
-      if (y) result.push(y);
-    }
-
-    if (group.property === "rotation") {
-      const item = makeKeyframe(
-        "KFTypeRotation",
-        frames.map(frame => ({
-          time: frame.time,
-          value: [num(frame.value[0])]
-        })),
-        segmentDuration
-      );
-
-      if (item) result.push(item);
-    }
-
-    if (group.property === "opacity") {
-      const item = makeKeyframe(
-        "KFTypeAlpha",
-        frames.map(frame => ({
-          time: frame.time,
-          value: [num(frame.value[0], 1)]
-        })),
-        segmentDuration
-      );
-
-      if (item) result.push(item);
-    }
-  }
-
-  return result;
-}
-
-function makeSegment(object, materialId, index) {
-  const start = us(object.startTime);
-  const end = us(object.endTime);
-  const duration = Math.max(1, end - start);
-
-  const position = object.transform?.position || [540, 960, 0];
-  const scale = object.transform?.scale || [1, 1, 1];
-
-  const scaleX = num(scale[0], 1);
-  const scaleY = num(scale[1], scaleX);
-
-  return {
+  const segment = {
     id: makeId(),
     material_id: materialId,
-    raw_segment_id: makeId(),
-
-    target_timerange: {
-      start,
-      duration
-    },
-
     source_timerange: {
       start: 0,
-      duration
+      duration: us(clipDuration)
     },
-
+    target_timerange: {
+      start: us(start),
+      duration: us(clipDuration)
+    },
+    render_index: object.index,
     speed: 1,
     volume: 1,
     visible: true,
-    reverse: false,
-
-    clip: {
-      alpha: num(object.transform?.opacity, 1),
-      rotation: num(object.transform?.rotation, 0),
-
-      scale: {
-        x: scaleX,
-        y: scaleY
-      },
-
-      transform: {
-        x: (num(position[0], 540) - 540) / 540,
-        y: (num(position[1], 960) - 960) / 960
-      },
-
-      flip: {
-        horizontal: scaleX < 0,
-        vertical: scaleY < 0
-      }
-    },
-
-    render_index: 15000 + index,
-    track_render_index: index,
-    track_attribute: 0,
-
     extra_material_refs: [],
+    clip: {
+      scale: {
+        x: Number(scale[0] ?? 1),
+        y: Number(scale[1] ?? scale[0] ?? 1)
+      },
+      transform: {
+        x: ((position[0] ?? 540) - 540) / 540,
+        y: ((position[1] ?? 960) - 960) / 960
+      },
+      rotation: Number(transform.rotation || 0),
+      alpha: clamp(transform.opacity ?? 1, 0, 1)
+    },
+    common_keyframes: keyframes
+  };
 
-    common_keyframes: makeCommonKeyframes(
-      object,
-      duration
-    ),
+  return segment;
+}
 
-    keyframe_refs: []
+function makeAudioMaterial(audioPath, duration) {
+  return {
+    id: makeId(),
+    name: "REY AUDIO",
+    path: audioPath,
+    type: "extract_music",
+    duration,
+    local_material_id: makeId(),
+    category_name: "local",
+    category_id: "local"
   };
 }
 
-function buildCapCutDraft(translated) {
+function buildCapCutDraft(translated, includeAudio = false) {
   if (
     !translated ||
     translated.format !== "REY_CAPCUT_TRANSLATION_V3"
   ) {
-    throw new Error(
-      "Format V3 tidak ditemukan. Periksa converter.js."
-    );
+    throw new Error("Data konversi tidak valid.");
   }
 
-  const project = translated.project || {};
-  const objects = translated.objects || [];
+  const project = translated.project;
+  const materials = {
+    videos: [],
+    audios: [],
+    images: [],
+    texts: [],
+    effects: [],
+    stickers: [],
+    transitions: [],
+    speeds: [],
+    masks: [],
+    sound_channel_mappings: []
+  };
 
-  const photoObjects = objects.filter(
-    object => object.isPhotoSlot
-  );
-
-  if (!photoObjects.length) {
-    throw new Error("Tidak ditemukan slot foto.");
-  }
-
-  const width = num(project.width, 1080);
-  const height = num(project.height, 1920);
-  const fps = num(project.fps, 30);
-  const duration = us(project.duration);
-
-  const materials = makeMaterials();
   const tracks = [];
 
-  photoObjects.forEach((object, index) => {
-    const materialId = makeId();
+  let renderIndex = 1;
 
-    materials.videos.push({
-      id: materialId,
-      type: "photo",
-      material_name: `REY_PHOTO_${index + 1}.jpg`,
-      path: `REY_MEDIA/REY_PHOTO_${index + 1}.jpg`,
-      duration: Math.max(
-        duration,
-        us(object.endTime)
-      ),
-      width,
-      height,
-      has_audio: false,
-      is_placeholder: true
+  translated.objects
+    .filter(object => object.isPhotoSlot)
+    .forEach(object => {
+      const materialId = makeId();
+      const materialPath =
+        `REY_MEDIA/REY_PHOTO_${String(object.index).padStart(2, "0")}.jpg`;
+
+      materials.images.push(
+        makeMaterial(
+          materialId,
+          materialPath,
+          project.width,
+          project.height,
+          us(object.endTime - object.startTime)
+        )
+      );
+
+      const segment = makeSegment(
+        object,
+        materialId,
+        project.duration
+      );
+
+      segment.render_index = renderIndex++;
+
+      tracks.push({
+        id: makeId(),
+        type: "video",
+        name: `REY PHOTO ${object.index}`,
+        is_default_name: false,
+        attribute: 0,
+        flag: 0,
+        segments: [segment]
+      });
     });
 
-    const segment = makeSegment(
-      object,
-      materialId,
-      index
+  let audioMaterialId = null;
+
+  if (includeAudio && translated.audioSources.length > 0) {
+    const audioPath = "REY_MEDIA/REY_AUDIO_1.mp3";
+    const audioDuration = us(project.duration);
+
+    const audioMaterial = makeAudioMaterial(
+      audioPath,
+      audioDuration
     );
+
+    audioMaterialId = audioMaterial.id;
+    materials.audios.push(audioMaterial);
 
     tracks.push({
       id: makeId(),
-      type: "video",
-      name: `REY LAYER ${index + 1}`,
+      type: "audio",
+      name: "REY AUDIO",
       is_default_name: false,
       attribute: 0,
       flag: 0,
-      segments: [segment]
+      segments: [
+        {
+          id: makeId(),
+          material_id: audioMaterialId,
+          source_timerange: {
+            start: 0,
+            duration: audioDuration
+          },
+          target_timerange: {
+            start: 0,
+            duration: audioDuration
+          },
+          volume: 1,
+          speed: 1,
+          extra_material_refs: [],
+          render_index: renderIndex++
+        }
+      ]
     });
-  });
+  }
 
-  const now = Math.floor(Date.now() / 1000);
-
-  return {
+  const draft = {
     id: makeId(),
-    name: project.title || "REY AM TO CAPCUT",
-    duration,
-    fps,
-
-    canvas_config: {
-      width,
-      height,
-      ratio:
-        width === 1080 && height === 1920
-          ? "9:16"
-          : "original"
-    },
-
-    color_space: 0,
+    version: 360000,
+    name: project.title,
+    width: project.width,
+    height: project.height,
+    fps: project.fps,
+    duration: us(project.duration),
+    create_time: Math.floor(Date.now() / 1000),
+    update_time: Math.floor(Date.now() / 1000),
     tracks,
     materials,
-
-    platform: {
-      app_source: "cc",
-      app_version: "20.5.0",
-      os: "android"
-    },
-
-    last_modified_platform: {
-      app_source: "cc",
-      app_version: "20.5.0",
-      os: "android"
-    },
-
-    create_time: now,
-    update_time: now,
-
-    free_render_index_mode_on: false,
-
     keyframes: {
       videos: [],
       audios: [],
-      texts: [],
-      effects: [],
-      filters: [],
-      stickers: [],
-      adjusts: [],
-      handwrites: []
+      texts: []
     },
-
-    keyframe_graph_list: [],
-    cover: null,
-    extra_info: null,
-    new_version: null,
-
+    canvas_config: {
+      ratio: "original",
+      background: {
+        color: project.background || "#ff000000"
+      }
+    },
+    config: {
+      video_mute: false,
+      extract_audio_last_index: 1
+    },
+    platform: {
+      os: "android"
+    },
     rey_conversion_report: {
-      source: "Alight Motion XML",
-      version: "V3",
-      photo_layers: photoObjects.length,
-      audio_detected: translated.audioSources?.length || 0,
-      audio_imported: false,
-      unsupported_effects: translated.effectCounts || {},
-      note: "Audio media files and Alight Motion effects require separate compatibility handling."
+      converter: "REY AM TO CAPCUT V4",
+      originalObjects: translated.summary.totalObjects,
+      photoTracks: tracks.filter(t => t.type === "video").length,
+      audioIncluded: Boolean(audioMaterialId),
+      sourceEffects: translated.effectCounts,
+      unsupportedEffects: Object.keys(translated.effectCounts),
+      note: "Format CapCut eksperimental; perlu diuji di CapCut Android."
     }
+  };
+
+  return {
+    draft,
+    materials,
+    audioMaterialId
   };
 }
 
