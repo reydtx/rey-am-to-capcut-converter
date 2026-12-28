@@ -1,5 +1,6 @@
 
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
+import { Share } from "@capacitor/share";
 import { convertAMProject } from "./converter.js";
 import { buildCapCutDraft } from "./capcut-draft.js";
 import JSZip from "jszip";
@@ -52,13 +53,19 @@ function updateButtons() {
   saveConvertedButton.disabled = !convertedOutput;
 }
 
-async function saveJSON(data, path) {
-  return Filesystem.writeFile({
+async function shareFile(path, data, mimeType) {
+  const saved = await Filesystem.writeFile({
     path,
-    data: JSON.stringify(data, null, 2),
-    directory: Directory.Documents,
-    encoding: Encoding.UTF8,
+    data,
+    directory: Directory.Cache,
     recursive: true
+  });
+
+  await Share.share({
+    title: path,
+    text: "File dari REY AM TO CAPCUT",
+    files: [saved.uri],
+    dialogTitle: "Bagikan atau simpan file"
   });
 }
 
@@ -128,8 +135,8 @@ analyzeButton.addEventListener("click", async () => {
     analyzeButton.disabled = true;
     output = null;
     convertedOutput = null;
-
     updateButtons();
+
     setStatus(status, "Membaca XML...");
 
     const xmlText = await selectedFile.text();
@@ -145,21 +152,10 @@ analyzeButton.addEventListener("click", async () => {
 
     const root = doc.documentElement;
 
-    const shapes = Array.from(
-      doc.getElementsByTagName("shape")
-    );
-
-    const keyframes = Array.from(
-      doc.getElementsByTagName("kf")
-    );
-
-    const effects = Array.from(
-      doc.getElementsByTagName("effect")
-    );
-
-    const media = Array.from(
-      doc.getElementsByTagName("media")
-    );
+    const shapes = Array.from(doc.getElementsByTagName("shape"));
+    const keyframes = Array.from(doc.getElementsByTagName("kf"));
+    const effects = Array.from(doc.getElementsByTagName("effect"));
+    const media = Array.from(doc.getElementsByTagName("media"));
 
     const effectCounts = {};
 
@@ -170,7 +166,6 @@ analyzeButton.addEventListener("click", async () => {
 
     output = {
       format: "REY_AM_INTERMEDIATE_V1",
-
       fileName: selectedFile.name,
 
       project: {
@@ -209,13 +204,9 @@ analyzeButton.addEventListener("click", async () => {
     setStatus(status, "XML berhasil dianalisis.");
     setStatus(saveStatus, "Siap dikonversi.");
 
-    // Pastikan tombol konversi aktif setelah analisis berhasil.
-    convertButton.disabled = false;
-
   } catch (error) {
     output = null;
     convertedOutput = null;
-
     setStatus(status, "GAGAL ANALISIS: " + error.message);
 
   } finally {
@@ -223,30 +214,34 @@ analyzeButton.addEventListener("click", async () => {
   }
 });
 
-// Download data JSON
+// Simpan dan bagikan JSON
 downloadButton.addEventListener("click", async () => {
   if (!output) return;
 
   try {
     downloadButton.disabled = true;
+    setStatus(saveStatus, "Membuat file JSON...");
 
-    await saveJSON(
-      output,
-      "REY-AM-INTERMEDIATE.json"
+    const json = JSON.stringify(output, null, 2);
+
+    await shareFile(
+      "REY-AM-INTERMEDIATE.json",
+      json,
+      "application/json"
     );
 
-    setStatus(saveStatus, "Data perantara berhasil disimpan.");
+    setStatus(saveStatus, "Menu berbagi JSON berhasil dibuka.");
 
   } catch (error) {
-    setStatus(saveStatus, "GAGAL: " + error.message);
+    setStatus(saveStatus, "GAGAL JSON: " + error.message);
 
   } finally {
     updateButtons();
   }
 });
 
-// KONVERSI KE CAPCUT
-convertButton.onclick = async () => {
+// Konversi ke CapCut
+convertButton.addEventListener("click", async () => {
   if (!output) {
     setStatus(status, "Analisis XML terlebih dahulu.");
     return;
@@ -264,7 +259,7 @@ convertButton.onclick = async () => {
       throw new Error("Hasil penerjemahan XML tidak valid.");
     }
 
-    if (translated.summary.photoSlots === 0) {
+    if (!translated.summary.photoSlots) {
       throw new Error("Tidak ditemukan slot foto pengganti.");
     }
 
@@ -285,69 +280,53 @@ convertButton.onclick = async () => {
       " slot foto."
     );
 
-    setStatus(
-      saveStatus,
-      "Pilih foto pengganti lalu simpan paket."
-    );
+    setStatus(saveStatus, "Pilih foto pengganti lalu simpan paket.");
 
   } catch (error) {
     convertedOutput = null;
-
-    setStatus(
-      status,
-      "GAGAL KONVERSI: " + error.message
-    );
+    setStatus(status, "GAGAL KONVERSI: " + error.message);
 
   } finally {
     updateButtons();
   }
-};
+});
 
-// Simpan paket proyek CapCut
+// Buat dan bagikan paket ZIP
 saveConvertedButton.addEventListener("click", async () => {
   if (!convertedOutput) return;
 
-  const supportedPhotos = selectedPhotos.filter(photo =>
+  const photos = selectedPhotos.filter(photo =>
     /\.(jpg|jpeg|png|webp)$/i.test(photo.name)
   );
 
-  if (!supportedPhotos.length) {
+  if (!photos.length) {
     setStatus(saveStatus, "Pilih minimal satu foto JPG, PNG, atau WEBP.");
     return;
   }
 
   try {
     saveConvertedButton.disabled = true;
-
-    setStatus(saveStatus, "Membuat paket proyek...");
+    setStatus(saveStatus, "Membuat paket ZIP...");
 
     const zip = new JSZip();
-
     const mediaFolder = zip.folder("REY_MEDIA");
 
     const materials = convertedOutput.materials.videos || [];
-
-    const metadataItems = [];
 
     if (!materials.length) {
       throw new Error("Material foto tidak ditemukan.");
     }
 
+    const metadataItems = [];
+
     for (let i = 0; i < materials.length; i++) {
-      const photo = supportedPhotos[i % supportedPhotos.length];
-
+      const photo = photos[i % photos.length];
       const extension = photo.name.split(".").pop().toLowerCase();
-
       const safeName = "REY_PHOTO_" + (i + 1) + "." + extension;
-
       const relativePath = "REY_MEDIA/" + safeName;
-
       const material = materials[i];
 
-      mediaFolder.file(
-        safeName,
-        await photo.arrayBuffer()
-      );
+      mediaFolder.file(safeName, await photo.arrayBuffer());
 
       material.material_name = safeName;
       material.path = relativePath;
@@ -386,7 +365,6 @@ saveConvertedButton.addEventListener("click", async () => {
     }
 
     const now = Math.floor(Date.now() / 1000);
-
     const projectId = makeId();
 
     const metaInfo = {
@@ -397,7 +375,6 @@ saveConvertedButton.addEventListener("click", async () => {
       tm_duration: convertedOutput.duration || 0,
       tm_draft_create: now,
       tm_draft_modified: now,
-
       draft_materials: [
         { type: 0, value: metadataItems },
         { type: 1, value: [] },
@@ -425,28 +402,34 @@ saveConvertedButton.addEventListener("click", async () => {
       "draft_content.json = timeline project\n" +
       "draft_meta_info.json = project metadata\n" +
       "REY_MEDIA = replacement photos\n\n" +
-      "Experimental package. CapCut Android import has not yet been verified."
+      "Experimental package. CapCut Android compatibility has not been verified."
     );
 
     const base64 = await zip.generateAsync({
       type: "base64",
       compression: "DEFLATE",
-      compressionOptions: {
-        level: 6
-      }
+      compressionOptions: { level: 6 }
     });
 
-    await Filesystem.writeFile({
+    setStatus(saveStatus, "Menyimpan ZIP ke penyimpanan sementara...");
+
+    const saved = await Filesystem.writeFile({
       path: "REY-CAPCUT-PACKAGE.zip",
       data: base64,
-      directory: Directory.Documents,
+      directory: Directory.Cache,
       recursive: true
     });
 
-    setStatus(
-      saveStatus,
-      "Paket berhasil disimpan di Documents!"
-    );
+    setStatus(saveStatus, "Membuka menu berbagi Android...");
+
+    await Share.share({
+      title: "REY CAPCUT PACKAGE",
+      text: "Paket hasil konversi Alight Motion",
+      files: [saved.uri],
+      dialogTitle: "Simpan paket CapCut"
+    });
+
+    setStatus(saveStatus, "Paket ZIP siap dibagikan atau disimpan.");
 
   } catch (error) {
     setStatus(
