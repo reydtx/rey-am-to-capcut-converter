@@ -1,240 +1,248 @@
 
-/**
- * REY AM TO CAPCUT
- * XML Translator V2
- */
-
-const EFFECT_MAP = {
-  tile: "tile",
-  motionblur4: "motion_blur",
-  motionblur2: "motion_blur",
-  motionblur3: "motion_blur",
-  exposure: "exposure",
-  lift: "brightness",
-  wipe2: "wipe",
-  lumakey3: "chroma_key",
-  swing2: "swing",
-  oscillate: "oscillate",
-  oscillate3: "oscillate",
-  randomdisplace: "displacement",
-  wavewarp2: "wave_warp",
-  turbulentdisplace: "displacement",
-  gaussianblur: "blur",
-  circularripple2: "ripple",
-  blink2: "blink",
-  transform: "transform"
-};
-
-function num(value, fallback = 0) {
+const number = (value, fallback = 0) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+};
+
+const vector = (value, fallback = [0, 0, 0]) => {
+  if (!value) return fallback;
+  const result = value.split(",").map(v => number(v.trim()));
+  return result.length ? result : fallback;
+};
+
+function getChild(element, tag) {
+  return Array.from(element.children).find(
+    child => child.tagName === tag
+  ) || null;
 }
 
-function children(node, tag) {
-  return (node?.children || []).filter(x => x.tag === tag);
+function getKeyframes(element) {
+  if (!element) return [];
+
+  return Array.from(element.children)
+    .filter(child => child.tagName === "kf")
+    .map(kf => ({
+      time: number(kf.getAttribute("t")),
+      value: vector(kf.getAttribute("v"), [
+        number(kf.getAttribute("v"))
+      ]),
+      easing: kf.getAttribute("e") || ""
+    }));
 }
 
-function child(node, tag) {
-  return children(node, tag)[0] || null;
-}
+function getStaticValue(element, fallback) {
+  if (!element) return fallback;
 
-function vector(value, fallback) {
+  const value = element.getAttribute("value");
   if (!value) return fallback;
 
-  const values = String(value)
-    .split(",")
-    .map(x => Number(x.trim()));
-
-  return values.every(Number.isFinite) ? values : fallback;
+  return vector(value, fallback);
 }
 
-function frames(node) {
-  return children(node, "kf").map(k => ({
-    time: num(k.attributes?.t),
-    value: k.attributes?.v ?? null,
-    easing: k.attributes?.e ?? null
-  }));
-}
+function getTransform(shape) {
+  const transform = getChild(shape, "transform");
 
-function transformData(object) {
-  const t = child(object, "transform");
-
-  if (!t) {
+  if (!transform) {
     return {
       position: [540, 960, 0],
       scale: [1, 1, 1],
       rotation: 0,
       opacity: 1,
-      keyframes: {
-        position: [],
-        scale: [],
-        rotation: [],
-        opacity: []
-      }
+      keyframes: []
     };
   }
 
-  const location = child(t, "location");
-  const scale = child(t, "scale");
-  const rotation = child(t, "rotation");
-  const opacity = child(t, "opacity");
+  const location = getChild(transform, "location");
+  const scale = getChild(transform, "scale");
+  const rotation = getChild(transform, "rotation");
+  const opacity = getChild(transform, "opacity");
+
+  const position = getStaticValue(
+    location,
+    [540, 960, 0]
+  );
+
+  const scaleValue = getStaticValue(
+    scale,
+    [1, 1, 1]
+  );
+
+  const rotationValue = getStaticValue(
+    rotation,
+    [0]
+  );
+
+  const opacityValue = getStaticValue(
+    opacity,
+    [1]
+  );
 
   return {
-    position: vector(
-      location?.attributes?.value,
-      [540, 960, 0]
-    ),
-    scale: vector(
-      scale?.attributes?.value,
-      [1, 1, 1]
-    ),
-    rotation: num(rotation?.attributes?.value),
-    opacity: num(opacity?.attributes?.value, 1),
+    position,
+    scale: scaleValue,
+    rotation: rotationValue[0] ?? 0,
+    opacity: opacityValue[0] ?? 1,
 
-    keyframes: {
-      position: frames(location),
-      scale: frames(scale),
-      rotation: frames(rotation),
-      opacity: frames(opacity)
-    }
+    keyframes: [
+      {
+        property: "scale",
+        frames: getKeyframes(scale)
+      },
+      {
+        property: "position",
+        frames: getKeyframes(location)
+      },
+      {
+        property: "rotation",
+        frames: getKeyframes(rotation)
+      },
+      {
+        property: "opacity",
+        frames: getKeyframes(opacity)
+      }
+    ].filter(item => item.frames.length > 0)
   };
 }
 
-function effectData(effect) {
-  const id = effect.attributes?.id || "unknown";
-  const shortName = id.split(".").pop();
-
-  return {
-    originalId: id,
-    name: shortName,
-    mapping: EFFECT_MAP[shortName] || null,
-    supported: Boolean(EFFECT_MAP[shortName]),
-    hidden: effect.attributes?.hidden === "true",
-
-    properties: children(effect, "property").map(p => ({
-      name: p.attributes?.name || "unknown",
-      type: p.attributes?.type || "unknown",
-      value: p.attributes?.value ?? null,
-      keyframes: frames(p)
-    }))
-  };
+function getEffects(shape) {
+  return Array.from(shape.children)
+    .filter(child => child.tagName === "effect")
+    .map(effect => ({
+      id: effect.getAttribute("id") || "unknown",
+      properties: Array.from(effect.children)
+        .filter(child => child.tagName === "property")
+        .map(property => ({
+          name: property.getAttribute("name"),
+          type: property.getAttribute("type"),
+          value: property.getAttribute("value"),
+          keyframes: getKeyframes(property)
+        }))
+    }));
 }
 
-function objectData(entry, index) {
-  const object = entry.data || entry;
-  const a = object.attributes || {};
-
-  const fillType = a.fillType || "unknown";
-  const isMedia = fillType === "media";
-  const fillImage = a.fillImage || null;
-
-  const effects = children(object, "effect").map(effectData);
-  const transform = transformData(object);
-
-  return {
-    id: a.id || `object_${index + 1}`,
-    name: a.label || `Object ${index + 1}`,
-    type: object.tag || "unknown",
-
-    startTime: num(a.startTime),
-    endTime: num(a.endTime),
-    duration: Math.max(
-      0,
-      num(a.endTime) - num(a.startTime)
-    ),
-
-    fillType,
-    fillImage,
-    mediaFillMode: a.mediaFillMode || "fill",
-
-    isMedia,
-    isPhotoSlot: isMedia && Boolean(fillImage),
-
-    transform,
-    effects,
-
-    properties: children(object, "property").map(p => ({
-      name: p.attributes?.name || "",
-      type: p.attributes?.type || "",
-      value: p.attributes?.value ?? null,
-      keyframes: frames(p)
-    }))
-  };
-}
-
-function convertAMProject(input) {
-  if (input?.format !== "REY_AM_INTERMEDIATE_V1") {
-    throw new Error("Format XML perantara tidak cocok.");
+function convertAMProject(intermediate) {
+  if (
+    !intermediate ||
+    intermediate.format !== "REY_AM_INTERMEDIATE_V1"
+  ) {
+    throw new Error("Data XML perantara tidak valid.");
   }
 
-  const project = input.project || {};
-  const source = Array.isArray(input.objects)
-    ? input.objects
-    : [];
+  const xmlText = intermediate.originalXML;
 
-  if (!source.length) {
-    throw new Error("Tidak ditemukan objek dalam XML.");
+  if (!xmlText) {
+    throw new Error("Data XML asli tidak ditemukan.");
   }
 
-  const objects = source.map(objectData);
+  const doc = new DOMParser().parseFromString(
+    xmlText,
+    "application/xml"
+  );
 
-  const photoObjects = objects.filter(x => x.isPhotoSlot);
-  const allEffects = objects.flatMap(x => x.effects);
+  if (doc.querySelector("parsererror")) {
+    throw new Error("XML gagal dibaca.");
+  }
 
-  const unsupported = [
-    ...new Set(
-      allEffects
-        .filter(x => !x.supported)
-        .map(x => x.originalId)
-    )
-  ];
+  const root = doc.documentElement;
+
+  const width = number(root.getAttribute("width"), 1080);
+  const height = number(root.getAttribute("height"), 1920);
+  const fps = number(root.getAttribute("fps"), 30);
+  const duration = number(root.getAttribute("totalTime"), 0);
+
+  const shapes = Array.from(
+    doc.getElementsByTagName("shape")
+  );
+
+  const objects = shapes.map((shape, index) => {
+    const startTime = number(
+      shape.getAttribute("startTime")
+    );
+
+    const endTime = number(
+      shape.getAttribute("endTime")
+    );
+
+    const fillType = shape.getAttribute("fillType");
+    const fillImage = shape.getAttribute("fillImage");
+
+    const effects = getEffects(shape);
+
+    return {
+      index: index + 1,
+      id: shape.getAttribute("id"),
+      label: shape.getAttribute("label") || "REY PHOTO",
+      fillType,
+      fillImage,
+
+      isPhotoSlot:
+        fillType === "media" &&
+        Boolean(fillImage),
+
+      startTime,
+      endTime: Math.max(startTime, endTime),
+
+      transform: getTransform(shape),
+      effects
+    };
+  });
+
+  const photoObjects = objects.filter(
+    object => object.isPhotoSlot
+  );
+
+  const audioElements = Array.from(
+    doc.getElementsByTagName("audio")
+  );
+
+  const audioSources = audioElements.map(audio => ({
+    id: audio.getAttribute("id"),
+    name: audio.getAttribute("label") || "Audio",
+    source: audio.getAttribute("src"),
+    startTime: number(audio.getAttribute("startTime")),
+    endTime: number(audio.getAttribute("endTime")),
+    outTime: number(audio.getAttribute("outTime"))
+  }));
+
+  const allEffects = objects.flatMap(object =>
+    object.effects.map(effect => effect.id)
+  );
+
+  const effectCounts = {};
+
+  allEffects.forEach(id => {
+    effectCounts[id] = (effectCounts[id] || 0) + 1;
+  });
 
   return {
-    format: "REY_CAPCUT_TRANSLATION_V2",
-    converter: "REY AM TO CAPCUT",
-
-    source: {
-      fileName: input.fileName || "",
-      format: input.format
-    },
+    format: "REY_CAPCUT_TRANSLATION_V3",
 
     project: {
-      title: project.title || "REY PROJECT",
-      width: num(project.width, 1080),
-      height: num(project.height, 1920),
-      fps: num(project.fps, 30),
-      duration: num(project.totalTime),
-      background: project.background || "#ff000000"
+      title: root.getAttribute("title") || "REY AM TO CAPCUT",
+      width,
+      height,
+      fps,
+      duration
     },
-
-    objects,
 
     summary: {
       totalObjects: objects.length,
       photoSlots: photoObjects.length,
-      nonPhotoObjects: objects.length - photoObjects.length,
-      totalKeyframes: objects.reduce((sum, x) => {
-        const transformFrames = Object.values(
-          x.transform.keyframes
-        ).reduce((n, list) => n + list.length, 0);
-
-        const effectFrames = x.effects.reduce(
-          (n, e) => n + e.properties.reduce(
-            (m, p) => m + p.keyframes.length,
+      keyframes: objects.reduce(
+        (sum, object) =>
+          sum + object.transform.keyframes.reduce(
+            (count, item) => count + item.frames.length,
             0
           ),
-          0
-        );
-
-        return sum + transformFrames + effectFrames;
-      }, 0),
-
-      totalEffects: allEffects.length,
-      supportedEffects: allEffects.filter(x => x.supported).length,
-      unsupportedEffects: allEffects.filter(x => !x.supported).length
+        0
+      ),
+      effects: allEffects.length,
+      audioTracks: audioSources.length
     },
 
-    unsupportedEffectList: unsupported
+    objects,
+    audioSources,
+    effectCounts
   };
 }
 
