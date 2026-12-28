@@ -3,18 +3,16 @@ const makeId = () =>
   "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
     const r = Math.random() * 16 | 0;
     const v = c === "x" ? r : (r & 3 | 8);
-    return v.toString(16);
-  }).toUpperCase();
+    return v.toString(16).toUpperCase();
+  });
 
-const toNumber = (value, fallback = 0) => {
+const num = (value, fallback = 0) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 };
 
-// XML Alight Motion menggunakan milidetik.
-// CapCut menggunakan mikrodetik.
-const toMicroseconds = value =>
-  Math.max(0, Math.round(toNumber(value) * 1000));
+const us = value =>
+  Math.max(0, Math.round(num(value) * 1000));
 
 function makeMaterials() {
   return {
@@ -41,16 +39,149 @@ function makeMaterials() {
   };
 }
 
+function makeKeyframe(propertyType, frames, segmentDuration) {
+  const mapped = frames
+    .map(frame => ({
+      time: us(frame.time),
+      value: frame.value
+    }))
+    .filter(frame =>
+      frame.time >= 0 &&
+      frame.time <= segmentDuration
+    )
+    .sort((a, b) => a.time - b.time);
+
+  if (!mapped.length) return null;
+
+  return {
+    id: makeId(),
+    property_type: propertyType,
+    material_id: "",
+
+    keyframe_list: mapped.map(frame => ({
+      id: makeId(),
+      time_offset: frame.time,
+      values: frame.value,
+      curveType: "Line",
+      graphID: "",
+      string_value: "",
+      left_control: {
+        x: 0,
+        y: 0
+      },
+      right_control: {
+        x: 0,
+        y: 0
+      }
+    }))
+  };
+}
+
+function makeCommonKeyframes(object, segmentDuration) {
+  const result = [];
+  const groups = object.transform?.keyframes || [];
+
+  for (const group of groups) {
+    const frames = group.frames || [];
+
+    if (group.property === "scale") {
+      const xFrames = frames.map(frame => ({
+        time: frame.time,
+        value: [num(frame.value[0], 1)]
+      }));
+
+      const yFrames = frames.map(frame => ({
+        time: frame.time,
+        value: [num(frame.value[1], 1)]
+      }));
+
+      const x = makeKeyframe(
+        "KFTypeScaleX",
+        xFrames,
+        segmentDuration
+      );
+
+      const y = makeKeyframe(
+        "KFTypeScaleY",
+        yFrames,
+        segmentDuration
+      );
+
+      if (x) result.push(x);
+      if (y) result.push(y);
+    }
+
+    if (group.property === "position") {
+      const xFrames = frames.map(frame => ({
+        time: frame.time,
+        value: [
+          (num(frame.value[0], 540) - 540) / 540
+        ]
+      }));
+
+      const yFrames = frames.map(frame => ({
+        time: frame.time,
+        value: [
+          (num(frame.value[1], 960) - 960) / 960
+        ]
+      }));
+
+      const x = makeKeyframe(
+        "KFTypePositionX",
+        xFrames,
+        segmentDuration
+      );
+
+      const y = makeKeyframe(
+        "KFTypePositionY",
+        yFrames,
+        segmentDuration
+      );
+
+      if (x) result.push(x);
+      if (y) result.push(y);
+    }
+
+    if (group.property === "rotation") {
+      const item = makeKeyframe(
+        "KFTypeRotation",
+        frames.map(frame => ({
+          time: frame.time,
+          value: [num(frame.value[0])]
+        })),
+        segmentDuration
+      );
+
+      if (item) result.push(item);
+    }
+
+    if (group.property === "opacity") {
+      const item = makeKeyframe(
+        "KFTypeAlpha",
+        frames.map(frame => ({
+          time: frame.time,
+          value: [num(frame.value[0], 1)]
+        })),
+        segmentDuration
+      );
+
+      if (item) result.push(item);
+    }
+  }
+
+  return result;
+}
+
 function makeSegment(object, materialId, index) {
-  const start = toMicroseconds(object.startTime);
-  const end = toMicroseconds(object.endTime);
+  const start = us(object.startTime);
+  const end = us(object.endTime);
   const duration = Math.max(1, end - start);
 
   const position = object.transform?.position || [540, 960, 0];
   const scale = object.transform?.scale || [1, 1, 1];
 
-  const scaleX = toNumber(scale[0], 1);
-  const scaleY = toNumber(scale[1], scaleX);
+  const scaleX = num(scale[0], 1);
+  const scaleY = num(scale[1], scaleX);
 
   return {
     id: makeId(),
@@ -73,8 +204,8 @@ function makeSegment(object, materialId, index) {
     reverse: false,
 
     clip: {
-      alpha: toNumber(object.transform?.opacity, 1),
-      rotation: toNumber(object.transform?.rotation, 0),
+      alpha: num(object.transform?.opacity, 1),
+      rotation: num(object.transform?.rotation, 0),
 
       scale: {
         x: scaleX,
@@ -82,21 +213,27 @@ function makeSegment(object, materialId, index) {
       },
 
       transform: {
-        x: toNumber(position[0], 540) - 540,
-        y: toNumber(position[1], 960) - 960
+        x: (num(position[0], 540) - 540) / 540,
+        y: (num(position[1], 960) - 960) / 960
       },
 
       flip: {
-        horizontal: false,
-        vertical: false
+        horizontal: scaleX < 0,
+        vertical: scaleY < 0
       }
     },
 
     render_index: 15000 + index,
     track_render_index: index,
     track_attribute: 0,
+
     extra_material_refs: [],
-    common_keyframes: [],
+
+    common_keyframes: makeCommonKeyframes(
+      object,
+      duration
+    ),
+
     keyframe_refs: []
   };
 }
@@ -104,72 +241,66 @@ function makeSegment(object, materialId, index) {
 function buildCapCutDraft(translated) {
   if (
     !translated ||
-    translated.format !== "REY_CAPCUT_TRANSLATION_V2"
+    translated.format !== "REY_CAPCUT_TRANSLATION_V3"
   ) {
     throw new Error(
-      "Format terjemahan V2 tidak ditemukan. Periksa converter.js."
+      "Format V3 tidak ditemukan. Periksa converter.js."
     );
   }
 
   const project = translated.project || {};
+  const objects = translated.objects || [];
 
-  const allObjects = Array.isArray(translated.objects)
-    ? translated.objects
-    : [];
-
-  // Hanya objek yang memiliki media foto.
-  // Objek gradient dan objek tanpa media dilewati.
-  const photoObjects = allObjects.filter(
-    object => object.isPhotoSlot === true
+  const photoObjects = objects.filter(
+    object => object.isPhotoSlot
   );
 
-  if (photoObjects.length === 0) {
-    throw new Error("Tidak ditemukan objek untuk slot foto.");
+  if (!photoObjects.length) {
+    throw new Error("Tidak ditemukan slot foto.");
   }
 
-  const width = toNumber(project.width, 1080);
-  const height = toNumber(project.height, 1920);
-  const fps = toNumber(project.fps, 30);
-  const duration = toMicroseconds(project.duration);
+  const width = num(project.width, 1080);
+  const height = num(project.height, 1920);
+  const fps = num(project.fps, 30);
+  const duration = us(project.duration);
 
   const materials = makeMaterials();
-  const segments = [];
+  const tracks = [];
 
   photoObjects.forEach((object, index) => {
     const materialId = makeId();
 
-    const start = toMicroseconds(object.startTime);
-    const end = toMicroseconds(object.endTime);
-    const clipDuration = Math.max(1, end - start);
-
-    const photoName = `REY_PHOTO_${index + 1}.jpg`;
-
     materials.videos.push({
       id: materialId,
       type: "photo",
-      material_name: photoName,
-      path: `REY_MEDIA/${photoName}`,
-      duration: Math.max(duration, clipDuration),
+      material_name: `REY_PHOTO_${index + 1}.jpg`,
+      path: `REY_MEDIA/REY_PHOTO_${index + 1}.jpg`,
+      duration: Math.max(
+        duration,
+        us(object.endTime)
+      ),
       width,
       height,
       has_audio: false,
       is_placeholder: true
     });
 
-    segments.push(
-      makeSegment(object, materialId, index)
+    const segment = makeSegment(
+      object,
+      materialId,
+      index
     );
-  });
 
-  const videoTrack = {
-    id: makeId(),
-    type: "video",
-    name: "REY PHOTO REPLACEMENT",
-    is_default_name: false,
-    attribute: 0,
-    flag: 0,
-    segments
-  };
+    tracks.push({
+      id: makeId(),
+      type: "video",
+      name: `REY LAYER ${index + 1}`,
+      is_default_name: false,
+      attribute: 0,
+      flag: 0,
+      segments: [segment]
+    });
+  });
 
   const now = Math.floor(Date.now() / 1000);
 
@@ -189,7 +320,7 @@ function buildCapCutDraft(translated) {
     },
 
     color_space: 0,
-    tracks: [videoTrack],
+    tracks,
     materials,
 
     platform: {
@@ -223,7 +354,17 @@ function buildCapCutDraft(translated) {
     keyframe_graph_list: [],
     cover: null,
     extra_info: null,
-    new_version: null
+    new_version: null,
+
+    rey_conversion_report: {
+      source: "Alight Motion XML",
+      version: "V3",
+      photo_layers: photoObjects.length,
+      audio_detected: translated.audioSources?.length || 0,
+      audio_imported: false,
+      unsupported_effects: translated.effectCounts || {},
+      note: "Audio media files and Alight Motion effects require separate compatibility handling."
+    }
   };
 }
 
