@@ -49,7 +49,7 @@ function makeMaterial(id, path, width, height, duration) {
   };
 }
 
-function makeSegment(object, materialId, duration) {
+function makeSegment(object, materialId) {
   const start = Math.max(0, object.startTime);
   const end = Math.max(start, object.endTime);
   const clipDuration = Math.max(1, end - start);
@@ -61,21 +61,13 @@ function makeSegment(object, materialId, duration) {
   const keyframes = [];
 
   (transform.keyframes || []).forEach(group => {
-    group.frames.forEach(frame => {
+    (group.frames || []).forEach(frame => {
       const value = frame.value || [];
 
       if (group.property === "scale") {
         keyframes.push(
-          makeKeyframe(
-            "KFTypeScaleX",
-            frame.time,
-            value[0] ?? 1
-          ),
-          makeKeyframe(
-            "KFTypeScaleY",
-            frame.time,
-            value[1] ?? value[0] ?? 1
-          )
+          makeKeyframe("KFTypeScaleX", frame.time, value[0] ?? 1),
+          makeKeyframe("KFTypeScaleY", frame.time, value[1] ?? value[0] ?? 1)
         );
       }
 
@@ -96,27 +88,19 @@ function makeSegment(object, materialId, duration) {
 
       if (group.property === "rotation") {
         keyframes.push(
-          makeKeyframe(
-            "KFTypeRotation",
-            frame.time,
-            value[0] ?? 0
-          )
+          makeKeyframe("KFTypeRotation", frame.time, value[0] ?? 0)
         );
       }
 
       if (group.property === "opacity") {
         keyframes.push(
-          makeKeyframe(
-            "KFTypeAlpha",
-            frame.time,
-            clamp(value[0] ?? 1, 0, 1)
-          )
+          makeKeyframe("KFTypeAlpha", frame.time, clamp(value[0] ?? 1, 0, 1))
         );
       }
     });
   });
 
-  const segment = {
+  return {
     id: makeId(),
     material_id: materialId,
     source_timerange: {
@@ -146,8 +130,6 @@ function makeSegment(object, materialId, duration) {
     },
     common_keyframes: keyframes
   };
-
-  return segment;
 }
 
 function makeAudioMaterial(audioPath, duration) {
@@ -172,6 +154,7 @@ function buildCapCutDraft(translated, includeAudio = false) {
   }
 
   const project = translated.project;
+
   const materials = {
     videos: [],
     audios: [],
@@ -186,44 +169,42 @@ function buildCapCutDraft(translated, includeAudio = false) {
   };
 
   const tracks = [];
-
   let renderIndex = 1;
 
-  translated.objects
-    .filter(object => object.isPhotoSlot)
-    .forEach(object => {
-      const materialId = makeId();
-      const materialPath =
-        `REY_MEDIA/REY_PHOTO_${String(object.index).padStart(2, "0")}.jpg`;
+  const photoObjects = translated.objects.filter(
+    object => object.isPhotoSlot
+  );
 
-      materials.images.push(
-        makeMaterial(
-          materialId,
-          materialPath,
-          project.width,
-          project.height,
-          us(object.endTime - object.startTime)
-        )
-      );
+  photoObjects.forEach(object => {
+    const materialId = makeId();
 
-      const segment = makeSegment(
-        object,
+    const materialPath =
+      `REY_MEDIA/REY_PHOTO_${String(object.index).padStart(2, "0")}.jpg`;
+
+    // FOTO DITEMPATKAN DI MATERIAL VIDEOS
+    materials.videos.push(
+      makeMaterial(
         materialId,
-        project.duration
-      );
+        materialPath,
+        project.width,
+        project.height,
+        us(object.endTime - object.startTime)
+      )
+    );
 
-      segment.render_index = renderIndex++;
+    const segment = makeSegment(object, materialId);
+    segment.render_index = renderIndex++;
 
-      tracks.push({
-        id: makeId(),
-        type: "video",
-        name: `REY PHOTO ${object.index}`,
-        is_default_name: false,
-        attribute: 0,
-        flag: 0,
-        segments: [segment]
-      });
+    tracks.push({
+      id: makeId(),
+      type: "video",
+      name: `REY PHOTO ${object.index}`,
+      is_default_name: false,
+      attribute: 0,
+      flag: 0,
+      segments: [segment]
     });
+  });
 
   let audioMaterialId = null;
 
@@ -267,6 +248,8 @@ function buildCapCutDraft(translated, includeAudio = false) {
     });
   }
 
+  const now = Math.floor(Date.now() / 1000);
+
   const draft = {
     id: makeId(),
     version: 360000,
@@ -275,8 +258,8 @@ function buildCapCutDraft(translated, includeAudio = false) {
     height: project.height,
     fps: project.fps,
     duration: us(project.duration),
-    create_time: Math.floor(Date.now() / 1000),
-    update_time: Math.floor(Date.now() / 1000),
+    create_time: now,
+    update_time: now,
     tracks,
     materials,
     keyframes: {
@@ -298,13 +281,13 @@ function buildCapCutDraft(translated, includeAudio = false) {
       os: "android"
     },
     rey_conversion_report: {
-      converter: "REY AM TO CAPCUT V4",
+      converter: "REY AM TO CAPCUT V5",
       originalObjects: translated.summary.totalObjects,
-      photoTracks: tracks.filter(t => t.type === "video").length,
+      photoTracks: photoObjects.length,
       audioIncluded: Boolean(audioMaterialId),
       sourceEffects: translated.effectCounts,
       unsupportedEffects: Object.keys(translated.effectCounts),
-      note: "Format CapCut eksperimental; perlu diuji di CapCut Android."
+      note: "Format proyek eksperimental, belum tervalidasi di CapCut Android."
     }
   };
 
